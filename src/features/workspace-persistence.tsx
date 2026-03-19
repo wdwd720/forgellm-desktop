@@ -1,0 +1,130 @@
+import { useEffect, useMemo, useRef } from 'react';
+
+import { workspaceEnvironment } from '@/app/environment/workspace';
+import { useForgeStore } from '@/app/store/forge-store';
+import type { WorkspaceSnapshot } from '@/types/mvp';
+
+export const WorkspacePersistence = () => {
+  const hasCompletedOnboarding = useForgeStore((state) => state.hasCompletedOnboarding);
+  const workspace = useForgeStore((state) => state.workspace);
+  const builderStyle = useForgeStore((state) => state.builderStyle);
+  const assistants = useForgeStore((state) => state.assistants);
+  const sources = useForgeStore((state) => state.sources);
+  const selectedAssistantId = useForgeStore((state) => state.selectedAssistantId);
+  const lastRoute = useForgeStore((state) => state.lastRoute);
+  const activity = useForgeStore((state) => state.activity);
+  const settings = useForgeStore((state) => state.settings);
+  const hydrateWorkspaceSnapshot = useForgeStore((state) => state.hydrateWorkspaceSnapshot);
+  const recordActivity = useForgeStore((state) => state.recordActivity);
+
+  const workspaceKey = `${workspace.id}::${workspace.path}`;
+  const snapshot = useMemo<WorkspaceSnapshot>(
+    () => ({
+      version: 1,
+      updatedAt: new Date().toISOString(),
+      workspace,
+      builderStyle,
+      assistants,
+      sources,
+      selectedAssistantId,
+      lastRoute,
+      activity,
+      settings,
+    }),
+    [activity, assistants, builderStyle, lastRoute, selectedAssistantId, settings, sources, workspace],
+  );
+
+  const loadedKeyRef = useRef<string | null>(null);
+  const hydratingRef = useRef(false);
+  const initializedKeysRef = useRef(new Set<string>());
+  const lastPersistedDescriptorRef = useRef<{ key: string; name: string; path: string } | null>(null);
+
+  useEffect(() => {
+    if (!hasCompletedOnboarding) {
+      return;
+    }
+
+    let cancelled = false;
+    hydratingRef.current = true;
+
+    void (async () => {
+      try {
+        const persisted = await workspaceEnvironment.loadSnapshot(workspace);
+
+        if (cancelled) {
+          return;
+        }
+
+        if (persisted) {
+          hydrateWorkspaceSnapshot(persisted);
+          lastPersistedDescriptorRef.current = {
+            key: workspaceKey,
+            name: persisted.workspace.name,
+            path: persisted.workspace.path,
+          };
+        } else if (!initializedKeysRef.current.has(workspaceKey)) {
+          initializedKeysRef.current.add(workspaceKey);
+          recordActivity({
+            assistantId: null,
+            category: 'System',
+            title: 'Workspace initialized',
+            summary: `${workspace.name} now has a local ForgeLLM workspace manifest.`,
+            level: 'Info',
+            detail: [`workspace.path=${workspace.path}`],
+          });
+        }
+
+        loadedKeyRef.current = workspaceKey;
+      } catch (error) {
+        console.error('Failed to load workspace snapshot', error);
+      } finally {
+        hydratingRef.current = false;
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [hasCompletedOnboarding, hydrateWorkspaceSnapshot, recordActivity, workspace, workspaceKey]);
+
+  useEffect(() => {
+    if (!hasCompletedOnboarding || hydratingRef.current || loadedKeyRef.current !== workspaceKey) {
+      return;
+    }
+
+    const handle = window.setTimeout(() => {
+      const previous = lastPersistedDescriptorRef.current;
+
+      if (
+        previous &&
+        previous.key === workspaceKey &&
+        (previous.name !== workspace.name || previous.path !== workspace.path)
+      ) {
+        recordActivity({
+          assistantId: null,
+          category: 'System',
+          title: 'Workspace updated',
+          summary: `${workspace.name} workspace settings were updated locally.`,
+          level: 'Info',
+          detail: [`workspace.path=${workspace.path}`],
+        });
+      }
+
+      lastPersistedDescriptorRef.current = {
+        key: workspaceKey,
+        name: workspace.name,
+        path: workspace.path,
+      };
+
+      void workspaceEnvironment.saveSnapshot(snapshot).catch((error) => {
+        console.error('Failed to save workspace snapshot', error);
+      });
+    }, 250);
+
+    return () => {
+      window.clearTimeout(handle);
+    };
+  }, [hasCompletedOnboarding, recordActivity, snapshot, workspace, workspaceKey]);
+
+  return null;
+};

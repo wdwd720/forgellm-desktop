@@ -1,0 +1,165 @@
+@import "tailwindcss";
+
+:root {
+  --app-bg: #1a1a1a;
+  --surface-0: #1e1e1e;
+  --surface-1: #242424;
+  --surface-2: #2a2a2a;
+  --surface-overlay: rgba(10, 10, 10, 0.72);
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-medium: rgba(255, 255, 255, 0.1);
+  --text-primary: rgba(245, 245, 245, 0.94);
+  --text-secondary: rgba(180, 180, 180, 0.76);
+  --text-muted: rgba(130, 130, 130, 0.6);
+  --accent-primary: #c4956a;
+  --accent-info: #7aadcc;
+  --accent-success: #6fb896;
+  --accent-danger: #c77370;
+  --accent-warn: #c9a55a;
+  --shadow-soft: 0 4px 16px rgba(0, 0, 0, 0.16);
+  --shadow-heavy: 0 16px 48px rgba(0, 0, 0, 0.32);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-full: 999px;
+  --sidebar-width: 220px;
+  --titlebar-height: 40px;
+  --topbar-height: 52px;
+}
+
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--app-bg);
+    color: var(--text-primary);
+    font-family: 'Manrope', system-ui, sans-serif;
+    font-size: 14px;
+    letter-spacing: -0.01em;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  ::selection {
+    background: rgba(196, 149, 106, 0.22);
+  }
+
+  button,
+  input,
+  textarea {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+  }
+
+  input,
+  textarea {
+    outline: none;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius-full);
+  }
+}
+
+@layer components {
+  .app-frame {
+    @apply h-screen;
+    padding: 6px;
+  }
+
+  .surface-panel {
+    background: var(--surface-1);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-lg);
+  }
+
+  .surface-panel-strong {
+    background: var(--surface-0);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-heavy);
+  }
+
+  .desktop-window-shell {
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.4);
+  }
+
+  .surface-muted {
+    background: rgba(255, 255, 255, 0.02);
+    border-radius: var(--radius-md);
+  }
+
+  .drag-region {
+    -webkit-app-region: drag;
+  }
+
+  .no-drag {
+    -webkit-app-region: no-drag;
+  }
+
+  .text-kicker {
+    color: var(--text-muted);
+    font-size: 0.72rem;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+  }
+
+  .text-mono {
+    font-family: 'IBM Plex Mono', monospace;
+    letter-spacing: -0.02em;
+  }
+
+  .glass-divider {
+    border-color: var(--border-subtle);
+  }
+
+  .section-shell {
+    background: rgba(255, 255, 255, 0.02);
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+  }
+
+  .section-shell-strong {
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid var(--border-medium);
+    border-radius: var(--radius-lg);
+  }
+
+  .section-label {
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: var(--radius-full);
+    display: inline-block;
+  }
+}
