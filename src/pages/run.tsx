@@ -23,16 +23,19 @@ const SourceCitations = ({ sources }: { sources: NonNullable<RunMessage['sources
   const uniqueSources = [...new Map(sources.map((s) => [s.sourceId, s])).values()];
 
   return (
-    <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[rgba(255,255,255,0.015)] px-3.5 py-2.5">
-      <div className="mb-2 flex items-center gap-1.5 text-[0.66rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+    <div className="mt-4 pt-3 border-t border-[var(--border-subtle)]">
+      <div className="mb-2.5 flex items-center gap-1.5 text-[0.66rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
         <FileText className="h-3 w-3" />
         Sources used
       </div>
-      <div className="space-y-2">
+      <div className="grid gap-2 grid-cols-1 sm:grid-cols-2">
         {uniqueSources.map((source) => (
-          <div key={source.sourceId} className="text-[0.76rem] leading-5">
-            <span className="font-medium text-[var(--text-secondary)]">{source.sourceName}</span>
-            <p className="mt-0.5 text-[var(--text-muted)] line-clamp-2">{source.snippet}</p>
+          <div key={source.sourceId} className="flex flex-col gap-1 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-0)] px-3 py-2">
+            <div className="flex items-center gap-1.5 overflow-hidden">
+               <FileText className="h-3 w-3 flex-shrink-0 text-[var(--text-muted)]" />
+               <span className="truncate text-[0.75rem] font-medium text-[var(--text-primary)]">{source.sourceName}</span>
+            </div>
+            <p className="truncate text-[0.7rem] text-[var(--text-muted)]">{source.snippet}</p>
           </div>
         ))}
       </div>

@@ -149,17 +149,29 @@ export const retrieveChunks = (
 // Response synthesis
 // ---------------------------------------------------------------------------
 
-const SNIPPET_LENGTH = 300;
+const SNIPPET_LENGTH = 150;
 
 const trimSnippet = (text: string, maxLength = SNIPPET_LENGTH) =>
   text.length > maxLength ? `${text.slice(0, maxLength).trimEnd()}…` : text;
 
-/**
- * Build a grounded response from retrieved chunks.
- *
- * - Strong evidence: synthesize answer from top chunks
- * - Weak/no evidence: honest "no relevant evidence" message
- */
+const extractBestSentences = (text: string, queryTokens: string[], maxSentences = 2): string => {
+  const sentences = text.match(/[^.!?]+[.!?]*/g) || [text];
+  
+  let bestIdx = 0;
+  let bestScore = -1;
+
+  for (let i = 0; i < sentences.length; i++) {
+    const score = scoreChunk(queryTokens, sentences[i]);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = i;
+    }
+  }
+
+  // Take the best sentence and optionally the one following it for a complete thought
+  return sentences.slice(bestIdx, bestIdx + maxSentences).map(s => s.trim()).join(' ');
+};
+
 export const synthesizeResponse = (
   query: string,
   ranked: RetrievalChunk[],
@@ -167,7 +179,7 @@ export const synthesizeResponse = (
 ): { content: string; sources: Array<{ sourceId: string; sourceName: string; snippet: string; score: number }> } => {
   if (!ranked.length) {
     return {
-      content: `${assistantName} searched the attached knowledge but found no relevant evidence for this question. Try rephrasing, or check that the right sources are attached and prepared.`,
+      content: `I searched the attached knowledge but found no relevant evidence for this question. Try rephrasing, or check that the right sources are attached and prepared.`,
       sources: [],
     };
   }
@@ -176,15 +188,12 @@ export const synthesizeResponse = (
 
   // Weak match threshold — if best is very low, say so honestly
   if (bestScore < 0.15) {
-    const hint = ranked[0]
-      ? `The closest match was from "${ranked[0].sourceName}" but with very low confidence.`
-      : '';
     return {
-      content: `${assistantName} could not find a confident answer in the attached knowledge. ${hint} The available sources may not cover this topic well enough to provide a grounded response.`,
+      content: `I could not find a confident answer in the attached knowledge. The available sources may not cover this topic well enough to provide a grounded response.`,
       sources: ranked.map((r) => ({
         sourceId: r.sourceId,
         sourceName: r.sourceName,
-        snippet: trimSnippet(r.chunkText),
+        snippet: trimSnippet(r.chunkText, 100),
         score: r.score,
       })),
     };
@@ -192,24 +201,31 @@ export const synthesizeResponse = (
 
   // Build evidence sections from top chunks
   const usedChunks = ranked.filter((r) => r.score >= bestScore * 0.4).slice(0, 3);
+  const queryTokens = tokenize(query);
 
-  const evidenceParts = usedChunks.map((chunk, idx) => {
-    const prefix = usedChunks.length > 1 ? `[${idx + 1}] ` : '';
-    return `${prefix}${trimSnippet(chunk.chunkText, 500)}`;
-  });
+  // Extract a concise direct answer from the best chunk
+  const primaryChunk = usedChunks[0];
+  const directAnswer = extractBestSentences(primaryChunk.chunkText, queryTokens);
 
-  const sourceList = [...new Set(usedChunks.map((c) => c.sourceName))].join(', ');
+  let content = directAnswer;
 
-  const intro = usedChunks.length === 1
-    ? `Based on the attached knowledge from ${sourceList}:`
-    : `Based on ${usedChunks.length} passages from the attached knowledge (${sourceList}):`;
-
-  const content = `${intro}\n\n${evidenceParts.join('\n\n')}`;
+  // Add supporting bullets if there's more context
+  if (usedChunks.length > 1 || primaryChunk.chunkText.length > directAnswer.length + 50) {
+    content += `\n\nSupporting details from the knowledge base:\n`;
+    
+    // Create compact bullets without massive raw dumps
+    const evidenceParts = usedChunks.map((chunk) => {
+      const cleanText = chunk.chunkText.replace(/\s+/g, ' ').trim();
+      return `• ${trimSnippet(cleanText, 180)}`;
+    });
+    
+    content += evidenceParts.join('\n');
+  }
 
   const sources = usedChunks.map((r) => ({
     sourceId: r.sourceId,
     sourceName: r.sourceName,
-    snippet: trimSnippet(r.chunkText),
+    snippet: trimSnippet(r.chunkText, 100),
     score: r.score,
   }));
 
