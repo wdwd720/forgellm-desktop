@@ -223,7 +223,13 @@ export const BuildPage = () => {
                   </div>
                 );
               }) : (
-                <div className="py-8 text-center text-[0.8rem] text-[var(--text-muted)]">No sources imported yet.</div>
+                <div className="flex flex-col items-center justify-center rounded-[var(--radius-md)] border border-dashed border-[var(--border-subtle)] py-12 text-center text-[var(--text-muted)]">
+                  <LibraryBig className="mb-3 h-6 w-6 opacity-40" />
+                  <div className="text-[0.82rem] font-medium text-[var(--text-secondary)]">No sources in library</div>
+                  <div className="mt-1 max-w-[240px] text-[0.76rem] leading-relaxed opacity-80">
+                    Import files or folders to make them available to your assistants.
+                  </div>
+                </div>
               )}
             </div>
           </div>
