@@ -37,7 +37,7 @@ export const WorkspacePersistence = () => {
   const loadedKeyRef = useRef<string | null>(null);
   const hydratingRef = useRef(false);
   const initializedKeysRef = useRef(new Set<string>());
-  const lastPersistedDescriptorRef = useRef<{ key: string; name: string; path: string; storageUsed: string } | null>(null);
+  const lastPersistedDescriptorRef = useRef<{ key: string; name: string; path: string; sourceCount: number } | null>(null);
 
   useEffect(() => {
     if (!hasCompletedOnboarding) {
@@ -61,7 +61,7 @@ export const WorkspacePersistence = () => {
             key: workspaceKey,
             name: persisted.workspace.name,
             path: persisted.workspace.path,
-            storageUsed: persisted.workspace.storageUsed,
+            sourceCount: persisted.sources.length,
           };
         } else if (!initializedKeysRef.current.has(workspaceKey)) {
           initializedKeysRef.current.add(workspaceKey);
@@ -106,14 +106,14 @@ export const WorkspacePersistence = () => {
             level: 'Info',
             detail: [`workspace.path=${workspace.path}`],
           });
-        } else if (previous.storageUsed !== workspace.storageUsed) {
+        } else if (previous.sourceCount !== snapshot.sources.length) {
           recordActivity({
             assistantId: null,
             category: 'System',
             title: 'Workspace updated',
             summary: `${workspace.name} workspace was updated due to source changes.`,
             level: 'Info',
-            detail: [`workspace.storageUsed=${workspace.storageUsed}`],
+            detail: [`sources.managed=${snapshot.sources.length}`],
           });
         }
       }
@@ -122,7 +122,7 @@ export const WorkspacePersistence = () => {
         key: workspaceKey,
         name: workspace.name,
         path: workspace.path,
-        storageUsed: workspace.storageUsed,
+        sourceCount: snapshot.sources.length,
       };
 
       void workspaceEnvironment.saveSnapshot(snapshot).catch((error) => {
