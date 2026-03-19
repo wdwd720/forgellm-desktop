@@ -16,43 +16,43 @@ export const buildSteps: Array<{
   summary: string;
   required: boolean;
 }> = [
-  {
-    id: 'identity',
-    label: 'Identity',
-    summary: 'Name, purpose, domain, and behavior profile.',
-    required: true,
-  },
-  {
-    id: 'knowledge',
-    label: 'Knowledge',
-    summary: 'Trusted sources, grounding posture, and source quality.',
-    required: true,
-  },
-  {
-    id: 'model',
-    label: 'Model',
-    summary: 'Choose the MVP build path and optional advanced mode.',
-    required: true,
-  },
-  {
-    id: 'capabilities',
-    label: 'Capabilities',
-    summary: 'Set permissions, approvals, and operational boundaries.',
-    required: true,
-  },
-  {
-    id: 'validate',
-    label: 'Validate',
-    summary: 'Check readiness before activation.',
-    required: true,
-  },
-  {
-    id: 'activate',
-    label: 'Activate',
-    summary: 'Promote the draft into the active runtime version.',
-    required: true,
-  },
-];
+    {
+      id: 'identity',
+      label: 'Identity',
+      summary: 'Name, purpose, domain, and behavior profile.',
+      required: true,
+    },
+    {
+      id: 'knowledge',
+      label: 'Knowledge',
+      summary: 'Trusted sources, grounding posture, and source quality.',
+      required: true,
+    },
+    {
+      id: 'model',
+      label: 'Model',
+      summary: 'Choose the MVP build path and optional advanced mode.',
+      required: true,
+    },
+    {
+      id: 'capabilities',
+      label: 'Capabilities',
+      summary: 'Set permissions, approvals, and operational boundaries.',
+      required: true,
+    },
+    {
+      id: 'validate',
+      label: 'Validate',
+      summary: 'Check readiness before activation.',
+      required: true,
+    },
+    {
+      id: 'activate',
+      label: 'Activate',
+      summary: 'Promote the draft into the active runtime version.',
+      required: true,
+    },
+  ];
 
 export const buildStepLabel = (step: BuildStep) =>
   buildSteps.find((item) => item.id === step)?.label ?? 'Build';

@@ -36,9 +36,11 @@ export const Button = ({
   iconLeft,
   iconRight,
   children,
+  type = 'button',
   ...props
 }: ButtonProps) => (
   <button
+    type={type}
     className={cn(
       'no-drag inline-flex items-center justify-center gap-2 rounded-[var(--radius-md)] border font-medium tracking-[-0.01em] transition duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[var(--accent-info)] disabled:pointer-events-none disabled:opacity-40',
       sizeClasses[size],

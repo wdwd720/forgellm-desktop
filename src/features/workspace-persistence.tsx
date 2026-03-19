@@ -40,7 +40,7 @@ export const WorkspacePersistence = () => {
   const lastPersistedDescriptorRef = useRef<{ key: string; name: string; path: string; sourceCount: number } | null>(null);
 
   useEffect(() => {
-    if (!hasCompletedOnboarding) {
+    if (!hasCompletedOnboarding || loadedKeyRef.current === workspaceKey || hydratingRef.current) {
       return;
     }
 

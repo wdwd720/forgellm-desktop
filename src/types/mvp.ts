@@ -29,6 +29,8 @@ export interface WorkspaceConfig {
   builderStyle: BuilderStyle;
 }
 
+export type PreparationStatus = 'Pending' | 'Prepared' | 'Unsupported' | 'Failed';
+
 export interface AssistantKnowledgeSource {
   id: string;
   sourceId: string;
@@ -36,6 +38,7 @@ export interface AssistantKnowledgeSource {
   type: string;
   summary: string;
   status: 'Ready' | 'Indexing' | 'Needs review';
+  prepStatus?: PreparationStatus;
   sourceCount: number;
   updatedAt: string;
 }
@@ -53,6 +56,10 @@ export interface WorkspaceSourceRecord {
   sizeBytes: number | null;
   itemCount: number;
   status: 'Ready' | 'Needs review' | 'Missing';
+  prepStatus: PreparationStatus;
+  chunkCount?: number;
+  lastPreparedAt?: string;
+  errorReason?: string;
 }
 
 export interface AssistantCapabilityChoice {

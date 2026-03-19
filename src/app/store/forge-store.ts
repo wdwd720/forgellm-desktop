@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
+import { workspaceEnvironment } from '@/app/environment/workspace';
 import { capabilities, personaChoices, projects, workspaceSummary } from '@/data/mock-data';
 import type {
   ActivityEntry,
@@ -133,6 +134,7 @@ const deriveSourcesFromAssistants = (
       sizeBytes: null,
       itemCount: knowledge.sourceCount,
       status: knowledge.status === 'Ready' ? 'Ready' : 'Needs review',
+      prepStatus: knowledge.prepStatus || 'Pending',
     });
   };
 
@@ -194,12 +196,15 @@ const createRuntimeContextNotes = (configuration: AssistantConfiguration) =>
       : 'No runtime capabilities are currently enabled.',
   ].filter(Boolean);
 
-const buildChecks = (configuration: AssistantConfiguration): ValidationCheck[] => {
+const buildChecks = (configuration: AssistantConfiguration, workspaceSources: WorkspaceSourceRecord[]): ValidationCheck[] => {
   const identityReady = Boolean(configuration.name && configuration.purpose && configuration.domain);
   const knowledgeReady = configuration.knowledge.length > 0;
   const modelReady = Boolean(configuration.modelMode);
   const capabilitiesReady = configuration.capabilities.some((capability) => capability.level !== 'Off');
-  const safeKnowledge = configuration.knowledge.every((source) => source.status !== 'Needs review');
+  const safeKnowledge = configuration.knowledge.every((k) => {
+    const ws = workspaceSources.find((s) => s.id === k.sourceId);
+    return k.status !== 'Needs review' && ws?.prepStatus === 'Prepared';
+  });
 
   return [
     {
@@ -228,8 +233,8 @@ const buildChecks = (configuration: AssistantConfiguration): ValidationCheck[] =
     },
     {
       id: 'readiness',
-      label: 'Knowledge quality check',
-      detail: safeKnowledge ? 'All attached sources are in a usable state.' : 'One or more sources still need review.',
+      label: 'Knowledge readiness',
+      detail: safeKnowledge ? 'All attached sources are prepared and usable.' : 'One or more sources are unprepared or need review.',
       status: safeKnowledge ? 'pass' : 'pending',
     },
   ];
@@ -252,8 +257,9 @@ const createDraftState = (
   basedOnVersionId: string | null,
   buildStep: BuildStep,
   lastRunAt: string | null = null,
+  workspaceSources: WorkspaceSourceRecord[] = [],
 ): AssistantDraftState => {
-  const checks = buildChecks(configuration);
+  const checks = buildChecks(configuration, workspaceSources);
 
   return {
     configuration: cloneConfiguration(configuration),
@@ -307,17 +313,17 @@ const createRuntimeState = (
   conversation: configuration
     ? createRuntimeGreeting(configuration, versionLabel)
     : createRuntimeGreeting({
-        name: 'Assistant',
-        purpose: '',
-        domain: '',
-        mission: '',
-        tone: '',
-        summary: '',
-        modelMode: '',
-        advancedMode: '',
-        knowledge: [],
-        capabilities: [],
-      }),
+      name: 'Assistant',
+      purpose: '',
+      domain: '',
+      mission: '',
+      tone: '',
+      summary: '',
+      modelMode: '',
+      advancedMode: '',
+      knowledge: [],
+      capabilities: [],
+    }),
   contextNotes: configuration ? createRuntimeContextNotes(configuration) : ['No active version is available yet.'],
   artifacts: [],
   activeVersionId,
@@ -329,81 +335,81 @@ const createConfigurationSeed = (projectIndex: number): AssistantConfiguration =
   const knowledge =
     projectIndex === 0
       ? [
+        {
+          id: createId('source'),
+          sourceId: createId('source-ref'),
+          name: 'Claims policy library',
+          type: 'Policy documents',
+          summary: 'Canonical claim policy bundle with escalation rules and rider logic.',
+          status: 'Ready' as const,
+          sourceCount: 18,
+          updatedAt: nowIso(),
+        },
+        {
+          id: createId('source'),
+          sourceId: createId('source-ref'),
+          name: 'Claim intake examples',
+          type: 'Case history',
+          summary: 'Curated intake examples used to shape answer structure.',
+          status: 'Ready' as const,
+          sourceCount: 42,
+          updatedAt: nowIso(),
+        },
+      ]
+      : projectIndex === 1
+        ? [
           {
             id: createId('source'),
             sourceId: createId('source-ref'),
-            name: 'Claims policy library',
+            name: 'Warranty procedures',
             type: 'Policy documents',
-            summary: 'Canonical claim policy bundle with escalation rules and rider logic.',
+            summary: 'Trusted service policy and warranty decision paths.',
             status: 'Ready' as const,
-            sourceCount: 18,
+            sourceCount: 14,
             updatedAt: nowIso(),
           },
           {
             id: createId('source'),
             sourceId: createId('source-ref'),
-            name: 'Claim intake examples',
+            name: 'Technician tickets',
             type: 'Case history',
-            summary: 'Curated intake examples used to shape answer structure.',
-            status: 'Ready' as const,
-            sourceCount: 42,
+            summary: 'Resolved field incidents and escalation notes.',
+            status: 'Indexing' as const,
+            sourceCount: 324,
             updatedAt: nowIso(),
           },
         ]
-      : projectIndex === 1
-        ? [
-            {
-              id: createId('source'),
-              sourceId: createId('source-ref'),
-              name: 'Warranty procedures',
-              type: 'Policy documents',
-              summary: 'Trusted service policy and warranty decision paths.',
-              status: 'Ready' as const,
-              sourceCount: 14,
-              updatedAt: nowIso(),
-            },
-            {
-              id: createId('source'),
-              sourceId: createId('source-ref'),
-              name: 'Technician tickets',
-              type: 'Case history',
-              summary: 'Resolved field incidents and escalation notes.',
-              status: 'Indexing' as const,
-              sourceCount: 324,
-              updatedAt: nowIso(),
-            },
-          ]
         : [
-            {
-              id: createId('source'),
-              sourceId: createId('source-ref'),
-              name: 'Regulatory findings',
-              type: 'Audit evidence',
-              summary: 'Prior findings, exhibits, and closure memos.',
-              status: 'Needs review' as const,
-              sourceCount: 62,
-              updatedAt: nowIso(),
-            },
-          ];
+          {
+            id: createId('source'),
+            sourceId: createId('source-ref'),
+            name: 'Regulatory findings',
+            type: 'Audit evidence',
+            summary: 'Prior findings, exhibits, and closure memos.',
+            status: 'Needs review' as const,
+            sourceCount: 62,
+            updatedAt: nowIso(),
+          },
+        ];
 
   const capabilitiesForSeed: AssistantCapabilityChoice[] =
     projectIndex === 2
       ? capabilityTemplates.map((capability) =>
-          capability.id === 'jira'
-            ? capability
-            : {
-                ...capability,
-                level: (capability.id === 'fs-read' ? 'Enabled' : 'Review') as AssistantCapabilityChoice['level'],
-              },
-        )
+        capability.id === 'jira'
+          ? capability
+          : {
+            ...capability,
+            level: (capability.id === 'fs-read' ? 'Enabled' : 'Review') as AssistantCapabilityChoice['level'],
+          },
+      )
       : capabilityTemplates.map((capability) =>
-          capability.id === 'jira'
-            ? capability
-            : {
-                ...capability,
-                level: (capability.id === 'fs-write' ? 'Review' : 'Enabled') as AssistantCapabilityChoice['level'],
-              },
-        );
+        capability.id === 'jira'
+          ? capability
+          : {
+            ...capability,
+            level: (capability.id === 'fs-write' ? 'Review' : 'Enabled') as AssistantCapabilityChoice['level'],
+          },
+      );
 
   return {
     name: project.name,
@@ -716,6 +722,7 @@ interface ForgeState {
     patch: Partial<Pick<AssistantConfiguration, 'name' | 'purpose' | 'domain' | 'mission' | 'tone'>>,
   ) => void;
   importWorkspaceSources: (sources: WorkspaceSourceRecord[]) => void;
+  prepareWorkspaceSource: (sourceId: string) => Promise<void>;
   attachWorkspaceSource: (assistantId: string, sourceId: string) => void;
   detachWorkspaceSource: (assistantId: string, sourceId: string) => void;
   setModelMode: (assistantId: string, modelMode: string, advancedMode?: string) => void;
@@ -820,14 +827,17 @@ export const useForgeStore = create<ForgeState>()(
       setLastRoute: (route) => set({ lastRoute: route }),
       setBuildStep: (assistantId, step) =>
         set((state) => ({
-          assistants: updateAssistantById(state.assistants, assistantId, (assistant) => ({
-            ...assistant,
-            draft: {
-              ...assistant.draft,
-              buildStep: step,
-              updatedAt: nowIso(),
-            },
-          })),
+          assistants: state.assistants.map((a) => {
+            if (a.id !== assistantId) return a;
+            return {
+              ...a,
+              draft: {
+                ...a.draft,
+                buildStep: step,
+                updatedAt: nowIso(),
+              },
+            };
+          }),
         })),
       updateAssistantIdentity: (assistantId, patch) =>
         set((state) => ({
@@ -874,6 +884,53 @@ export const useForgeStore = create<ForgeState>()(
             ).slice(0, 60),
           };
         }),
+      prepareWorkspaceSource: async (sourceId) => {
+        const source = get().sources.find((item) => item.id === sourceId);
+        if (!source || source.prepStatus === 'Prepared') return;
+
+        const updateData = await workspaceEnvironment.prepareSource(get().workspace, source);
+
+        set((state) => {
+          const nextSources = state.sources.map((item) =>
+            item.id === sourceId ? { ...item, ...updateData } : item,
+          );
+
+          // If the source is attached to any drafts, they also need to reflect the new state.
+          const nextAssistants = state.assistants.map((assistant) => {
+            const hasSource = assistant.draft.configuration.knowledge.some((k) => k.sourceId === sourceId);
+            if (!hasSource) return assistant;
+
+            return updateDraftConfiguration(assistant, (config) => ({
+              ...config,
+              knowledge: config.knowledge.map((k) =>
+                k.sourceId === sourceId ? { ...k, prepStatus: updateData.prepStatus } : k,
+              ),
+            }));
+          });
+
+          const isFailed = updateData.prepStatus === 'Failed' || updateData.prepStatus === 'Unsupported';
+
+          return {
+            sources: nextSources,
+            assistants: nextAssistants,
+            activity: addActivityEntry(state, {
+              assistantId: null,
+              category: 'Knowledge',
+              title: isFailed ? 'Source preparation failed' : 'Source prepared',
+              summary: isFailed
+                ? `${source.displayName} could not be fully prepared for retrieval.`
+                : `${source.displayName} is prepared and ready for assistant context.`,
+              level: updateData.prepStatus === 'Failed' ? 'Error' : updateData.prepStatus === 'Unsupported' ? 'Warning' : 'Info',
+              detail: [
+                `source.id=${source.id}`,
+                `prep.status=${updateData.prepStatus}`,
+                ...(updateData.chunkCount ? [`prep.chunks=${updateData.chunkCount}`] : []),
+                ...(updateData.errorReason ? [`error=${updateData.errorReason}`] : []),
+              ],
+            }),
+          };
+        });
+      },
       attachWorkspaceSource: (assistantId, sourceId) =>
         set((state) => {
           const source = state.sources.find((item) => item.id === sourceId);
@@ -972,7 +1029,7 @@ export const useForgeStore = create<ForgeState>()(
           return 'Not run';
         }
 
-        const checks = buildChecks(assistant.draft.configuration);
+        const checks = buildChecks(assistant.draft.configuration, get().sources);
         const readiness = readinessFromChecks(checks);
 
         set((state) => ({
@@ -1120,14 +1177,14 @@ export const useForgeStore = create<ForgeState>()(
                 artifacts:
                   prompt.toLowerCase().includes('summary') || prompt.toLowerCase().includes('brief')
                     ? [
-                        {
-                          id: createId('artifact'),
-                          label: 'Session summary',
-                          summary: `Generated from ${activeVersion.label}.`,
-                          status: 'Ready' as const,
-                        },
-                        ...assistant.runtime.artifacts,
-                      ]
+                      {
+                        id: createId('artifact'),
+                        label: 'Session summary',
+                        summary: `Generated from ${activeVersion.label}.`,
+                        status: 'Ready' as const,
+                      },
+                      ...assistant.runtime.artifacts,
+                    ]
                     : assistant.runtime.artifacts,
               },
             };
@@ -1146,12 +1203,12 @@ export const useForgeStore = create<ForgeState>()(
           assistants: updateAssistantById(state.assistants, assistantId, (assistant) =>
             assistant.activeVersionId
               ? {
-                  ...assistant,
-                  runtime: {
-                    ...assistant.runtime,
-                    status,
-                  },
-                }
+                ...assistant,
+                runtime: {
+                  ...assistant.runtime,
+                  status,
+                },
+              }
               : assistant,
           ),
         })),

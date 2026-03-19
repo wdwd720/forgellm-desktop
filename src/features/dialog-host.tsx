@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import { FilePlus2, FolderPlus, Sparkles } from 'lucide-react';
 
@@ -34,8 +34,66 @@ const Field = ({
   </label>
 );
 
+const InspectSourceModal = ({
+  open,
+  sourceId,
+  onClose,
+}: {
+  open: boolean;
+  sourceId: string | null;
+  onClose: () => void;
+}) => {
+  const workspace = useForgeStore((state) => state.workspace);
+  const source = useForgeStore((state) => state.sources.find((s) => s.id === sourceId));
+  const [chunks, setChunks] = useState<string[] | null>(null);
+
+  useEffect(() => {
+    if (!open || !sourceId) {
+      setChunks(null);
+      return;
+    }
+
+    let cancelled = false;
+    void workspaceEnvironment.readPreparedSource(workspace, sourceId).then((result) => {
+      if (!cancelled) setChunks(result?.chunks ?? []);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open, sourceId, workspace]);
+
+  return (
+    <Modal
+      onClose={onClose}
+      open={open}
+      size="lg"
+      title={source ? `Inspect: ${source.displayName}` : 'Inspect source'}
+      description="Review extracted segments for this source."
+    >
+      <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-2">
+        {!chunks ? (
+          <div className="text-[0.84rem] text-[var(--text-muted)] animate-pulse">Loading prepared context...</div>
+        ) : chunks.length === 0 ? (
+          <div className="text-[0.84rem] text-[var(--text-muted)]">No extractable text found.</div>
+        ) : (
+          chunks.map((chunk, index) => (
+            <div key={index} className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[rgba(255,255,255,0.02)] p-4 text-[0.82rem] leading-relaxed text-[var(--text-secondary)] whitespace-pre-wrap">
+              {chunk}
+            </div>
+          ))
+        )}
+      </div>
+      <div className="mt-5 flex justify-end">
+        <Button variant="ghost" onClick={onClose}>Close</Button>
+      </div>
+    </Modal>
+  );
+};
+
 export const DialogHost = () => {
   const activeModal = useUIStore((state) => state.activeModal);
+  const inspectSourceId = useUIStore((state) => state.inspectSourceId);
   const closeModal = useUIStore((state) => state.closeModal);
   const addToast = useUIStore((state) => state.addToast);
   const createAssistant = useForgeStore((state) => state.createAssistant);
@@ -231,6 +289,13 @@ export const DialogHost = () => {
           </div>
         </div>
       </Modal>
+
+      {/* Inspect source */}
+      <InspectSourceModal
+        open={activeModal === 'inspect-source'}
+        sourceId={inspectSourceId}
+        onClose={closeModal}
+      />
     </>
   );
 };

@@ -104,6 +104,7 @@ export const BuildPage = () => {
   const importWorkspaceSources = useForgeStore((state) => state.importWorkspaceSources);
   const attachWorkspaceSource = useForgeStore((state) => state.attachWorkspaceSource);
   const detachWorkspaceSource = useForgeStore((state) => state.detachWorkspaceSource);
+  const prepareWorkspaceSource = useForgeStore((state) => state.prepareWorkspaceSource);
   const setModelMode = useForgeStore((state) => state.setModelMode);
   const setCapabilityLevel = useForgeStore((state) => state.setCapabilityLevel);
   const runValidation = useForgeStore((state) => state.runValidation);
@@ -185,15 +186,25 @@ export const BuildPage = () => {
 
           {draft.knowledge.length > 0 && (
             <div className="space-y-2">
-              {draft.knowledge.map((source) => (
-                <div key={source.id} className="flex items-center justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--border-subtle)] px-4 py-3">
-                  <div className="min-w-0">
-                    <div className="text-[0.84rem] font-medium truncate">{source.name}</div>
-                    <div className="text-[0.74rem] text-[var(--text-muted)]">{source.type} · {source.status}</div>
+              {draft.knowledge.map((source) => {
+                const wsSource = sources.find((s) => s.id === source.sourceId);
+                const livePrepStatus = wsSource?.prepStatus || 'Pending';
+                return (
+                  <div key={source.id} className="flex items-center justify-between gap-4 rounded-[var(--radius-md)] border border-[var(--border-subtle)] px-4 py-3">
+                    <div className="min-w-0">
+                      <div className="text-[0.84rem] font-medium truncate">{source.name}</div>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-[0.74rem] text-[var(--text-muted)]">{source.type}</span>
+                        {source.status !== 'Ready' && <Badge tone="attention">{source.status}</Badge>}
+                        <Badge tone={livePrepStatus === 'Prepared' ? 'stable' : livePrepStatus === 'Pending' ? 'muted' : 'critical'}>
+                          {livePrepStatus}
+                        </Badge>
+                      </div>
+                    </div>
+                    <Button size="sm" variant="ghost" onClick={() => detachWorkspaceSource(assistant.id, source.sourceId)}>Detach</Button>
                   </div>
-                  <Button size="sm" variant="ghost" onClick={() => detachWorkspaceSource(assistant.id, source.sourceId)}>Detach</Button>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -210,16 +221,48 @@ export const BuildPage = () => {
                 const attached = attachedSourceIds.has(source.id);
                 return (
                   <div key={source.id} className="flex items-center justify-between gap-4 rounded-[var(--radius-md)] px-3 py-2.5 hover:bg-[rgba(255,255,255,0.02)]">
-                    <div className="min-w-0">
+                    <div className="min-w-0 pr-4">
                       <div className="flex items-center gap-2">
                         <span className="text-[0.84rem] font-medium truncate">{source.displayName}</span>
-                        <Badge tone={source.status === 'Ready' ? 'stable' : 'attention'}>{source.status}</Badge>
+                        {source.status !== 'Ready' && <Badge tone="attention">{source.status}</Badge>}
+                        <Badge tone={source.prepStatus === 'Prepared' ? 'stable' : source.prepStatus === 'Pending' ? 'muted' : 'critical'}>
+                          {source.prepStatus || 'Pending'}
+                        </Badge>
                       </div>
-                      <div className="text-[0.72rem] text-[var(--text-muted)]">{source.kind} · {source.itemCount} items · {formatBytes(source.sizeBytes)}</div>
+                      <div className="mt-1 text-[0.72rem] text-[var(--text-muted)] truncate">
+                        {source.kind} · {source.itemCount} items · {formatBytes(source.sizeBytes)}
+                        {source.errorReason ? ` · ${source.errorReason}` : ''}
+                      </div>
                     </div>
-                    <Button size="sm" variant={attached ? 'ghost' : 'secondary'} onClick={() => attached ? detachWorkspaceSource(assistant.id, source.id) : attachWorkspaceSource(assistant.id, source.id)}>
-                      {attached ? 'Detach' : 'Attach'}
-                    </Button>
+                    <div className="flex shrink-0 items-center gap-2">
+                      {source.prepStatus === 'Prepared' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => openModal('inspect-source', { sourceId: source.id })}
+                        >
+                          Inspect
+                        </Button>
+                      )}
+                      {source.prepStatus !== 'Prepared' && source.prepStatus !== 'Unsupported' && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void prepareWorkspaceSource(source.id)}
+                        >
+                          Prepare
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant={attached ? 'ghost' : 'secondary'}
+                        onClick={() =>
+                          attached ? detachWorkspaceSource(assistant.id, source.id) : attachWorkspaceSource(assistant.id, source.id)
+                        }
+                      >
+                        {attached ? 'Detach' : 'Attach'}
+                      </Button>
+                    </div>
                   </div>
                 );
               }) : (

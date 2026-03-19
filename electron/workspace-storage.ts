@@ -144,6 +144,7 @@ const createCopiedFileSource = async (
     sizeBytes: sourceStats.size,
     itemCount: 1,
     status: 'Ready',
+    prepStatus: 'Pending',
   };
 };
 
@@ -172,6 +173,7 @@ const createCopiedFolderSource = async (
     sizeBytes: scan.sizeBytes,
     itemCount: scan.fileCount,
     status: 'Ready',
+    prepStatus: 'Pending',
   };
 };
 

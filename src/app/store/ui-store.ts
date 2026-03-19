@@ -7,7 +7,8 @@ export type ModalType =
   | 'add-knowledge'
   | 'release-notes'
   | 'confirm-activate'
-  | 'confirm-reset-draft';
+  | 'confirm-reset-draft'
+  | 'inspect-source';
 
 export interface ToastItem {
   id: number;
@@ -19,10 +20,11 @@ export interface ToastItem {
 interface UIState {
   commandPaletteOpen: boolean;
   activeModal: ModalType | null;
+  inspectSourceId: string | null;
   toasts: ToastItem[];
   toggleCommandPalette: () => void;
   setCommandPaletteOpen: (open: boolean) => void;
-  openModal: (modal: ModalType) => void;
+  openModal: (modal: ModalType, context?: { sourceId?: string }) => void;
   closeModal: () => void;
   addToast: (toast: Omit<ToastItem, 'id'>) => void;
   dismissToast: (id: number) => void;
@@ -31,11 +33,12 @@ interface UIState {
 export const useUIStore = create<UIState>((set) => ({
   commandPaletteOpen: false,
   activeModal: null,
+  inspectSourceId: null,
   toasts: [],
   toggleCommandPalette: () => set((state) => ({ commandPaletteOpen: !state.commandPaletteOpen })),
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
-  openModal: (modal) => set({ activeModal: modal }),
-  closeModal: () => set({ activeModal: null }),
+  openModal: (modal, context) => set({ activeModal: modal, inspectSourceId: context?.sourceId ?? null }),
+  closeModal: () => set({ activeModal: null, inspectSourceId: null }),
   addToast: (toast) =>
     set((state) => ({
       toasts: [...state.toasts, { ...toast, id: Date.now() + state.toasts.length }],

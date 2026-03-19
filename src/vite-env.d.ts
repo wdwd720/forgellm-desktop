@@ -25,6 +25,8 @@ declare global {
         saveSnapshot: (snapshot: WorkspaceSnapshot) => Promise<void>;
         importFiles: (workspace: WorkspaceConfig) => Promise<WorkspaceSourceRecord[]>;
         importFolder: (workspace: WorkspaceConfig) => Promise<WorkspaceSourceRecord[]>;
+        prepareSource: (workspace: WorkspaceConfig, source: WorkspaceSourceRecord) => Promise<Partial<WorkspaceSourceRecord>>;
+        readPreparedSource: (workspace: WorkspaceConfig, sourceId: string) => Promise<{ sourceId: string; chunks: string[] } | null>;
       };
     };
   }

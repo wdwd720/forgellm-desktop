@@ -29,5 +29,7 @@ contextBridge.exposeInMainWorld('forgeDesktop', {
     saveSnapshot: (snapshot: unknown) => ipcRenderer.invoke('workspace:save-snapshot', snapshot),
     importFiles: (workspace: unknown) => ipcRenderer.invoke('workspace:import-files', workspace),
     importFolder: (workspace: unknown) => ipcRenderer.invoke('workspace:import-folder', workspace),
+    prepareSource: (workspace: unknown, source: unknown) => ipcRenderer.invoke('workspace:prepare-source', workspace, source),
+    readPreparedSource: (workspace: unknown, sourceId: string) => ipcRenderer.invoke('workspace:read-prepared-source', workspace, sourceId),
   },
 });

@@ -84,6 +84,7 @@ const createPreviewFileSource = (workspace: WorkspaceConfig, file: File): Worksp
     sizeBytes: file.size,
     itemCount: 1,
     status: 'Ready',
+    prepStatus: 'Pending',
   };
 };
 
@@ -114,6 +115,7 @@ const createPreviewFolderSource = (workspace: WorkspaceConfig, files: File[]): W
     sizeBytes,
     itemCount: files.length,
     status: 'Ready',
+    prepStatus: 'Pending',
   };
 };
 
@@ -153,4 +155,43 @@ export const workspaceEnvironment = {
     const source = createPreviewFolderSource(workspace, files);
     return source ? [source] : [];
   },
+  async prepareSource(workspace: WorkspaceConfig, source: WorkspaceSourceRecord): Promise<Partial<WorkspaceSourceRecord>> {
+    if (hasNativeWorkspaceBridge()) {
+      return window.forgeDesktop!.workspace.prepareSource(workspace, source);
+    }
+
+    // Mock preview processing
+    await new Promise((resolve) => setTimeout(resolve, 800));
+
+    if (source.kind === 'folder') {
+      return { prepStatus: 'Prepared', chunkCount: 22, lastPreparedAt: nowIso() };
+    }
+
+    const isSupported = ['.txt', '.md', '.csv', '.json', '.html', '.yml', '.yaml'].some((ext) =>
+      source.displayName.toLowerCase().endsWith(ext),
+    );
+
+    if (!isSupported) {
+      return {
+        prepStatus: 'Unsupported',
+        errorReason: 'File format not supported for automated prep',
+        lastPreparedAt: nowIso(),
+      };
+    }
+
+    return { prepStatus: 'Prepared', chunkCount: 4, lastPreparedAt: nowIso() };
+  },
+  async readPreparedSource(workspace: WorkspaceConfig, sourceId: string): Promise<{ sourceId: string; chunks: string[] } | null> {
+    if (hasNativeWorkspaceBridge()) {
+      return window.forgeDesktop!.workspace.readPreparedSource(workspace, sourceId);
+    }
+    
+    return {
+      sourceId,
+      chunks: [
+        'Mock prepared segment 1. This would contain real extracted context if using the native bridge.',
+        'Mock prepared segment 2. Simulated content for browser preview mode.'
+      ]
+    };
+  }
 };

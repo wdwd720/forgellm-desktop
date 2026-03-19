@@ -12,6 +12,8 @@ import {
   saveWorkspaceSnapshot,
 } from './workspace-storage';
 
+import { prepareWorkspaceSource, readPreparedSource } from './workspace-prep';
+
 let mainWindow: InstanceType<typeof BrowserWindow> | null = null;
 
 const createWindow = async () => {
@@ -99,6 +101,14 @@ app.whenReady().then(() => {
   );
   ipcMain.handle('workspace:import-folder', (_event: IpcMainInvokeEvent, workspace: WorkspaceConfig) =>
     importWorkspaceFolder(workspace),
+  );
+  ipcMain.handle(
+    'workspace:prepare-source',
+    (_event: IpcMainInvokeEvent, workspace: WorkspaceConfig, source: any) => prepareWorkspaceSource(workspace, source),
+  );
+  ipcMain.handle(
+    'workspace:read-prepared-source',
+    (_event: IpcMainInvokeEvent, workspace: WorkspaceConfig, sourceId: string) => readPreparedSource(workspace, sourceId),
   );
 
   void createWindow();
