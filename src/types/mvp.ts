@@ -118,6 +118,20 @@ export interface RunMessageSource {
   score: number;
 }
 
+export type ActionType = 'open-file' | 'open-url' | 'run-command';
+export type ActionStatus = 'Requested' | 'Approved' | 'Denied' | 'Running' | 'Completed' | 'Failed';
+
+export interface RunAction {
+  id: string;
+  type: ActionType;
+  payload: any;
+  status: ActionStatus;
+  result?: string;
+  error?: string;
+  requestedAt: string;
+  completedAt?: string;
+}
+
 export interface RunMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
@@ -126,6 +140,7 @@ export interface RunMessage {
   requiresApproval?: boolean;
   sources?: RunMessageSource[];
   isLoading?: boolean;
+  action?: RunAction;
 }
 
 export interface RunArtifact {

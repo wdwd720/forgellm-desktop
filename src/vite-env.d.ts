@@ -27,6 +27,7 @@ declare global {
         importFolder: (workspace: WorkspaceConfig) => Promise<WorkspaceSourceRecord[]>;
         prepareSource: (workspace: WorkspaceConfig, source: WorkspaceSourceRecord) => Promise<Partial<WorkspaceSourceRecord>>;
         readPreparedSource: (workspace: WorkspaceConfig, sourceId: string) => Promise<{ sourceId: string; chunks: string[] } | null>;
+        executeAction: (workspace: WorkspaceConfig, type: string, payload: any) => Promise<{ success: boolean; error?: string }>;
       };
     };
   }

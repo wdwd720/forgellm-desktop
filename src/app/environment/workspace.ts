@@ -1,4 +1,4 @@
-import type { WorkspaceConfig, WorkspaceSnapshot, WorkspaceSourceRecord } from '@/types/mvp';
+import type { ActionType, WorkspaceConfig, WorkspaceSnapshot, WorkspaceSourceRecord } from '@/types/mvp';
 
 const previewSnapshotKey = (workspace: WorkspaceConfig) =>
   `forge-preview-workspace::${workspace.id}::${workspace.path}`;
@@ -193,5 +193,15 @@ export const workspaceEnvironment = {
         'Mock prepared segment 2. Simulated content for browser preview mode.'
       ]
     };
+  },
+  async executeAction(workspace: WorkspaceConfig, type: ActionType, payload: any): Promise<{ success: boolean; error?: string }> {
+    if (hasNativeWorkspaceBridge()) {
+      return window.forgeDesktop!.workspace.executeAction(workspace, type, payload);
+    }
+    
+    // Mock browser execution
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    console.log(`[Browser Mock Action] ${type}:`, payload);
+    return { success: true };
   }
 };

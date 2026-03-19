@@ -17,6 +17,9 @@ import type {
   BuildStep,
   BuilderStyle,
   RunMessage,
+  ActionType,
+  RunAction,
+  CapabilityLevel,
   ValidationCheck,
   ValidationReadiness,
   WorkspaceConfig,
@@ -766,6 +769,7 @@ interface ForgeState {
   resetDraftToActive: (assistantId: string) => boolean;
   appendRunMessage: (assistantId: string, prompt: string) => void;
   updateRunMessage: (assistantId: string, messageId: string, patch: Partial<RunMessage>) => void;
+  resolveRunAction: (assistantId: string, messageId: string, approved: boolean) => void;
   setRuntimeStatus: (assistantId: string, status: AssistantRecord['runtime']['status']) => void;
   resetRunSession: (assistantId: string) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
@@ -1222,6 +1226,89 @@ export const useForgeStore = create<ForgeState>()(
           }),
         }));
 
+        // Intent detection for actions
+        const lowerPrompt = prompt.toLowerCase();
+        let actionRequest: RunAction | null = null;
+        
+        if (lowerPrompt.startsWith('open url ') || lowerPrompt.startsWith('open website ')) {
+          const url = prompt.replace(/^open (url|website) /i, '').trim();
+          actionRequest = {
+            id: createId('action'),
+            type: 'open-url',
+            payload: { url: url.startsWith('http') ? url : `https://${url}` },
+            status: 'Requested',
+            requestedAt: nowIso()
+          };
+        } else if (lowerPrompt.startsWith('open file ') || lowerPrompt.startsWith('open folder ')) {
+          const targetPath = prompt.replace(/^open (file|folder) /i, '').trim();
+          actionRequest = {
+            id: createId('action'),
+            type: 'open-file',
+            payload: { path: targetPath },
+            status: 'Requested',
+            requestedAt: nowIso()
+          };
+        } else if (lowerPrompt.startsWith('run command ')) {
+          const cmd = prompt.replace(/^run command /i, '').trim();
+          actionRequest = {
+            id: createId('action'),
+            type: 'run-command',
+            payload: { command: cmd },
+            status: 'Requested',
+            requestedAt: nowIso()
+          };
+        }
+
+        if (actionRequest) {
+          // Check capabilities
+          const capMap = new Map(activeVersion.configuration.capabilities.map(c => [c.id, c.level]));
+          let requiredLevel: CapabilityLevel = 'Ask first';
+          
+          if (actionRequest.type === 'open-file') {
+             requiredLevel = capMap.get('fs-read') || 'Ask first';
+          } else if (actionRequest.type === 'open-url') {
+             requiredLevel = capMap.get('connectors') || 'Ask first';
+          } else if (actionRequest.type === 'run-command') {
+             requiredLevel = capMap.get('shell-run') || 'Ask first';
+          }
+
+          if (requiredLevel === 'Off') {
+             actionRequest.status = 'Denied';
+             actionRequest.completedAt = nowIso();
+             actionRequest.error = 'Blocked by active capability policy.';
+          } else if (requiredLevel === 'Enabled') {
+             actionRequest.status = 'Approved';
+          }
+          
+          // Replace placeholder instantly with the action request
+          get().updateRunMessage(assistantId, placeholderId, {
+             content: actionRequest.status === 'Denied' 
+                ? `${activeVersion.configuration.name} cannot perform this action because it violates the active permission policy.`
+                : `${activeVersion.configuration.name} has prepared an action.`,
+             isLoading: false,
+             action: actionRequest
+          });
+
+          // Log action request to activity
+          set((state) => ({
+            activity: addActivityEntry(state, {
+                assistantId,
+                category: 'Run',
+                title: 'Action Requested',
+                summary: `Assistant proposed an action: ${actionRequest?.type}`,
+                level: actionRequest?.status === 'Denied' ? 'Warning' : 'Info',
+                detail: [`policy=${requiredLevel}`]
+            })
+          }));
+
+          // If auto-approved, trigger execution immediately
+          if (actionRequest.status === 'Approved') {
+            void get().resolveRunAction(assistantId, placeholderId, true);
+          }
+          
+          return;
+        }
+
         // Async grounded retrieval
         composeGroundedResponse(activeVersion.configuration, prompt, get().workspace)
           .then((result) => {
@@ -1252,6 +1339,67 @@ export const useForgeStore = create<ForgeState>()(
             },
           })),
         })),
+      resolveRunAction: async (assistantId, messageId, approved) => {
+        const assistant = get().assistants.find((a) => a.id === assistantId);
+        const msg = assistant?.runtime.conversation.find((m) => m.id === messageId);
+        const action = msg?.action;
+        if (!assistant || !action || (action.status !== 'Requested' && action.status !== 'Approved')) return;
+
+        if (!approved) {
+           get().updateRunMessage(assistantId, messageId, {
+             content: 'Action was denied by user.',
+             action: { ...action, status: 'Denied', completedAt: nowIso(), error: 'User explicitly denied the action.' }
+           });
+           set((state) => ({
+             activity: addActivityEntry(state, {
+                assistantId,
+                category: 'Run',
+                title: 'Action Denied',
+                summary: `User denied execution of ${action.type}.`,
+                level: 'Warning',
+                detail: []
+             })
+           }));
+           return;
+        }
+
+        // Execute action
+        get().updateRunMessage(assistantId, messageId, {
+          content: `Executing ${action.type}...`,
+          action: { ...action, status: 'Running' }
+        });
+
+        const workspace = get().workspace;
+        let result: { success: boolean; error?: string };
+        try {
+          result = await workspaceEnvironment.executeAction(workspace, action.type, action.payload);
+        } catch (err: any) {
+          result = { success: false, error: err.message };
+        }
+
+        const finalStatus = result.success ? 'Completed' : 'Failed';
+        get().updateRunMessage(assistantId, messageId, {
+          content: result.success ? `Successfully executed ${action.type}.` : `Failed to execute ${action.type}.`,
+          action: { 
+             ...action, 
+             status: finalStatus, 
+             completedAt: nowIso(), 
+             result: result.success ? 'Success' : undefined,
+             error: result.error 
+          }
+        });
+
+        set((state) => ({
+           activity: addActivityEntry(state, {
+              assistantId,
+              category: 'Run',
+              title: result.success ? 'Action Executed' : 'Action Failed',
+              summary: `Execution of ${action.type} ${result.success ? 'succeeded' : 'failed'}.`,
+              level: result.success ? 'Info' : 'Error',
+              detail: result.error ? [`error=${result.error}`] : []
+           })
+        }));
+      },
       setRuntimeStatus: (assistantId, status) =>
         set((state) => ({
           assistants: updateAssistantById(state.assistants, assistantId, (assistant) =>

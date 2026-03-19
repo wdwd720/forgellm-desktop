@@ -31,5 +31,6 @@ contextBridge.exposeInMainWorld('forgeDesktop', {
     importFolder: (workspace: unknown) => ipcRenderer.invoke('workspace:import-folder', workspace),
     prepareSource: (workspace: unknown, source: unknown) => ipcRenderer.invoke('workspace:prepare-source', workspace, source),
     readPreparedSource: (workspace: unknown, sourceId: string) => ipcRenderer.invoke('workspace:read-prepared-source', workspace, sourceId),
+    executeAction: (workspace: unknown, type: string, payload: any) => ipcRenderer.invoke('workspace:execute-action', workspace, type, payload),
   },
 });

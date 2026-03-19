@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { ArrowRight, Bot, FileText, Loader2, Pause, Play, RotateCcw, Send } from 'lucide-react';
+import { ArrowRight, Bot, Cpu, FileText, Loader2, Pause, Play, RotateCcw, Send } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { useForgeStore, useSelectedAssistant } from '@/app/store/forge-store';
@@ -44,10 +44,69 @@ const SourceCitations = ({ sources }: { sources: NonNullable<RunMessage['sources
 };
 
 // ---------------------------------------------------------------------------
+// Action execution component
+// ---------------------------------------------------------------------------
+
+const ActionCard = ({ action, assistantId, messageId }: { action: NonNullable<RunMessage['action']>; assistantId: string; messageId: string }) => {
+  const resolveRunAction = useForgeStore((state) => state.resolveRunAction);
+
+  const isPending = action.status === 'Requested';
+  const isRunning = action.status === 'Running';
+  const isDenied = action.status === 'Denied';
+  const isFailed = action.status === 'Failed';
+  const isCompleted = action.status === 'Completed';
+
+  return (
+    <div className="mt-3 overflow-hidden rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-0)]">
+      <div className="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[rgba(255,255,255,0.015)] px-3 py-2">
+        <div className="flex items-center gap-1.5 text-[0.75rem] font-medium text-[var(--text-primary)]">
+          <Cpu className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+          action:{action.type}
+        </div>
+        <div className="text-[0.66rem] font-bold uppercase tracking-wider">
+          {isPending && <span className="text-[var(--text-attention)]">Needs approval</span>}
+          {isRunning && (
+            <span className="flex items-center gap-1 text-[var(--text-muted)]">
+              <Loader2 className="h-3 w-3 animate-spin" /> Running
+            </span>
+          )}
+          {isCompleted && <span className="text-[var(--text-stable)]">Completed</span>}
+          {isDenied && <span className="text-[var(--text-warning)]">Denied</span>}
+          {isFailed && <span className="text-[var(--text-critical)]">Failed</span>}
+        </div>
+      </div>
+
+      <div className="px-3 py-2.5">
+        <pre className="overflow-x-auto rounded border border-[var(--border-subtle)] bg-[var(--surface-1)] p-2 text-[0.7rem] text-[var(--text-secondary)]">
+          {JSON.stringify(action.payload, null, 2)}
+        </pre>
+
+        {action.error && (
+          <div className="mt-2 rounded border border-[rgba(255,0,0,0.15)] bg-[rgba(255,0,0,0.05)] p-2 text-[0.7rem] text-[var(--text-critical)]">
+            {action.error}
+          </div>
+        )}
+
+        {isPending && (
+          <div className="mt-3 flex items-center justify-end gap-2">
+            <Button size="sm" variant="ghost" onClick={() => resolveRunAction(assistantId, messageId, false)}>
+              Deny
+            </Button>
+            <Button size="sm" variant="primary" onClick={() => resolveRunAction(assistantId, messageId, true)}>
+              Approve
+            </Button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
 // Message component
 // ---------------------------------------------------------------------------
 
-const MessageBubble = ({ message }: { message: RunMessage }) => {
+const MessageBubble = ({ message, assistantId }: { message: RunMessage; assistantId: string }) => {
   const isUser = message.role === 'user';
 
   return (
@@ -58,10 +117,10 @@ const MessageBubble = ({ message }: { message: RunMessage }) => {
           : 'bg-transparent'
       }`}
     >
-      <div className="text-[0.72rem] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)] mb-1.5">
+      <div className="mb-1.5 text-[0.72rem] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)]">
         {message.role}
       </div>
-      {message.isLoading ? (
+      {message.isLoading && !message.action ? (
         <div className="flex items-center gap-2 text-[0.86rem] leading-7 text-[var(--text-muted)]">
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           {message.content}
@@ -69,10 +128,13 @@ const MessageBubble = ({ message }: { message: RunMessage }) => {
       ) : (
         <div className="text-[0.86rem] leading-7 text-[var(--text-secondary)] whitespace-pre-line">{message.content}</div>
       )}
-      {message.requiresApproval && (
+      {message.requiresApproval && !message.action && (
         <div className="mt-2"><Badge tone="attention">Approval required</Badge></div>
       )}
-      {message.sources && message.sources.length > 0 && !message.isLoading && (
+      {message.action && (
+        <ActionCard action={message.action} assistantId={assistantId} messageId={message.id} />
+      )}
+      {message.sources && message.sources.length > 0 && !message.isLoading && !message.action && (
         <SourceCitations sources={message.sources} />
       )}
     </div>
@@ -164,7 +226,7 @@ export const RunPage = () => {
       <div className="flex-1 overflow-y-auto rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-0)] p-5">
         <div className="space-y-3">
           {assistant.runtime.conversation.map((message) => (
-            <MessageBubble key={message.id} message={message} />
+            <MessageBubble key={message.id} message={message} assistantId={assistant.id} />
           ))}
         </div>
       </div>
