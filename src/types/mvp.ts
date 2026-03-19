@@ -111,12 +111,21 @@ export interface AssistantVersion {
   configuration: AssistantConfiguration;
 }
 
+export interface RunMessageSource {
+  sourceId: string;
+  sourceName: string;
+  snippet: string;
+  score: number;
+}
+
 export interface RunMessage {
   id: string;
   role: 'user' | 'assistant' | 'system';
   content: string;
   timestamp: string;
   requiresApproval?: boolean;
+  sources?: RunMessageSource[];
+  isLoading?: boolean;
 }
 
 export interface RunArtifact {

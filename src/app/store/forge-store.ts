@@ -3,6 +3,8 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { workspaceEnvironment } from '@/app/environment/workspace';
 import { capabilities, personaChoices, projects, workspaceSummary } from '@/data/mock-data';
+import { retrieveChunks, synthesizeResponse } from '@/lib/retrieval';
+import type { SourceChunks } from '@/lib/retrieval';
 import type {
   ActivityEntry,
   AppSettings,
@@ -570,18 +572,50 @@ const updateAssistantById = (
 ) =>
   assistants.map((assistant) => (assistant.id === assistantId ? updater(assistant) : assistant));
 
-const composeAssistantResponse = (configuration: AssistantConfiguration, prompt: string) => {
-  const lowerPrompt = prompt.toLowerCase();
+const composeGroundedResponse = async (
+  configuration: AssistantConfiguration,
+  prompt: string,
+  workspace: WorkspaceConfig,
+): Promise<{ content: string; sources: Array<{ sourceId: string; sourceName: string; snippet: string; score: number }> }> => {
+  const knowledgeSources = configuration.knowledge;
 
-  if (lowerPrompt.includes('summary') || lowerPrompt.includes('brief')) {
-    return `Here is a working summary from ${configuration.name}: ${configuration.purpose || configuration.summary}`;
+  if (!knowledgeSources.length) {
+    return {
+      content: `${configuration.name} has no knowledge sources attached. Attach and prepare sources in Build, then activate before using Run.`,
+      sources: [],
+    };
   }
 
-  if (lowerPrompt.includes('next') || lowerPrompt.includes('plan')) {
-    return `${configuration.name} would handle this in three passes: inspect trusted context, propose a bounded action, then surface anything that still needs approval.`;
+  // Load prepared chunks for all attached knowledge sources
+  const allSources: SourceChunks[] = [];
+
+  for (const ks of knowledgeSources) {
+    try {
+      const prepared = await workspaceEnvironment.readPreparedSource(workspace, ks.sourceId);
+      if (prepared && prepared.chunks.length > 0) {
+        allSources.push({
+          sourceId: ks.sourceId,
+          sourceName: ks.name,
+          chunks: prepared.chunks,
+        });
+      }
+    } catch {
+      // Skip sources that fail to load
+    }
   }
 
-  return `${configuration.name} is running in mock mode inside ForgeLLM Desktop. I would answer this using the current live purpose, attached knowledge, and capability boundaries.`;
+  if (!allSources.length) {
+    return {
+      content: `${configuration.name} could not load any prepared knowledge. Make sure sources are prepared in the Knowledge step and the assistant is re-activated.`,
+      sources: [],
+    };
+  }
+
+  // Retrieve relevant chunks
+  const ranked = retrieveChunks(prompt, allSources, { topK: 5, minScore: 0.05 });
+
+  // Synthesize response from evidence
+  return synthesizeResponse(prompt, ranked, configuration.name);
 };
 
 const updateDraftConfiguration = (
@@ -731,6 +765,7 @@ interface ForgeState {
   activateAssistant: (assistantId: string) => boolean;
   resetDraftToActive: (assistantId: string) => boolean;
   appendRunMessage: (assistantId: string, prompt: string) => void;
+  updateRunMessage: (assistantId: string, messageId: string, patch: Partial<RunMessage>) => void;
   setRuntimeStatus: (assistantId: string, status: AssistantRecord['runtime']['status']) => void;
   resetRunSession: (assistantId: string) => void;
   updateSettings: (patch: Partial<AppSettings>) => void;
@@ -1145,50 +1180,38 @@ export const useForgeStore = create<ForgeState>()(
 
         return true;
       },
-      appendRunMessage: (assistantId, prompt) =>
+      appendRunMessage: (assistantId, prompt) => {
+        const assistant = get().assistants.find((a) => a.id === assistantId);
+        const activeVersion = assistant ? getActiveVersion(assistant) : null;
+        if (!assistant || !activeVersion) return;
+
+        const userMessage: RunMessage = {
+          id: createId('message'),
+          role: 'user',
+          content: prompt,
+          timestamp: nowIso(),
+        };
+
+        const placeholderId = createId('message');
+        const placeholderMessage: RunMessage = {
+          id: placeholderId,
+          role: 'assistant',
+          content: 'Searching attached knowledge…',
+          timestamp: nowIso(),
+          isLoading: true,
+        };
+
+        // Optimistic: immediately show user message + loading placeholder
         set((state) => ({
-          assistants: updateAssistantById(state.assistants, assistantId, (assistant) => {
-            const activeVersion = getActiveVersion(assistant);
-            if (!activeVersion) {
-              return assistant;
-            }
-
-            const userMessage = {
-              id: createId('message'),
-              role: 'user' as const,
-              content: prompt,
-              timestamp: nowIso(),
-            };
-            const assistantMessage = {
-              id: createId('message'),
-              role: 'assistant' as const,
-              content: composeAssistantResponse(activeVersion.configuration, prompt),
-              timestamp: nowIso(),
-              requiresApproval: prompt.toLowerCase().includes('delete') || prompt.toLowerCase().includes('override'),
-            };
-
-            return {
-              ...assistant,
-              runtime: {
-                ...assistant.runtime,
-                status: 'Running',
-                lastRunAt: nowIso(),
-                conversation: [...assistant.runtime.conversation, userMessage, assistantMessage],
-                artifacts:
-                  prompt.toLowerCase().includes('summary') || prompt.toLowerCase().includes('brief')
-                    ? [
-                      {
-                        id: createId('artifact'),
-                        label: 'Session summary',
-                        summary: `Generated from ${activeVersion.label}.`,
-                        status: 'Ready' as const,
-                      },
-                      ...assistant.runtime.artifacts,
-                    ]
-                    : assistant.runtime.artifacts,
-              },
-            };
-          }),
+          assistants: updateAssistantById(state.assistants, assistantId, (a) => ({
+            ...a,
+            runtime: {
+              ...a.runtime,
+              status: 'Running',
+              lastRunAt: nowIso(),
+              conversation: [...a.runtime.conversation, userMessage, placeholderMessage],
+            },
+          })),
           activity: addActivityEntry(state, {
             assistantId,
             category: 'Run',
@@ -1197,6 +1220,37 @@ export const useForgeStore = create<ForgeState>()(
             level: 'Info',
             detail: [`prompt.length=${prompt.length}`],
           }),
+        }));
+
+        // Async grounded retrieval
+        composeGroundedResponse(activeVersion.configuration, prompt, get().workspace)
+          .then((result) => {
+            get().updateRunMessage(assistantId, placeholderId, {
+              content: result.content,
+              sources: result.sources.length > 0 ? result.sources : undefined,
+              isLoading: false,
+              timestamp: nowIso(),
+            });
+          })
+          .catch(() => {
+            get().updateRunMessage(assistantId, placeholderId, {
+              content: `${activeVersion.configuration.name} encountered an error while searching attached knowledge. Please try again.`,
+              isLoading: false,
+              timestamp: nowIso(),
+            });
+          });
+      },
+      updateRunMessage: (assistantId, messageId, patch) =>
+        set((state) => ({
+          assistants: updateAssistantById(state.assistants, assistantId, (a) => ({
+            ...a,
+            runtime: {
+              ...a.runtime,
+              conversation: a.runtime.conversation.map((msg) =>
+                msg.id === messageId ? { ...msg, ...patch } : msg,
+              ),
+            },
+          })),
         })),
       setRuntimeStatus: (assistantId, status) =>
         set((state) => ({

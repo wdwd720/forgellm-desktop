@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { ArrowRight, Bot, Pause, Play, RotateCcw, Send } from 'lucide-react';
+import { ArrowRight, Bot, FileText, Loader2, Pause, Play, RotateCcw, Send } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 import { useForgeStore, useSelectedAssistant } from '@/app/store/forge-store';
@@ -10,6 +10,75 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { ScreenHeader } from '@/components/ui/screen-header';
+
+import type { RunMessage } from '@/types/mvp';
+
+// ---------------------------------------------------------------------------
+// Source citation component
+// ---------------------------------------------------------------------------
+
+const SourceCitations = ({ sources }: { sources: NonNullable<RunMessage['sources']> }) => {
+  if (!sources.length) return null;
+
+  const uniqueSources = [...new Map(sources.map((s) => [s.sourceId, s])).values()];
+
+  return (
+    <div className="mt-3 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[rgba(255,255,255,0.015)] px-3.5 py-2.5">
+      <div className="mb-2 flex items-center gap-1.5 text-[0.66rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+        <FileText className="h-3 w-3" />
+        Sources used
+      </div>
+      <div className="space-y-2">
+        {uniqueSources.map((source) => (
+          <div key={source.sourceId} className="text-[0.76rem] leading-5">
+            <span className="font-medium text-[var(--text-secondary)]">{source.sourceName}</span>
+            <p className="mt-0.5 text-[var(--text-muted)] line-clamp-2">{source.snippet}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Message component
+// ---------------------------------------------------------------------------
+
+const MessageBubble = ({ message }: { message: RunMessage }) => {
+  const isUser = message.role === 'user';
+
+  return (
+    <div
+      className={`max-w-[72%] rounded-[var(--radius-lg)] px-4 py-3 ${
+        isUser
+          ? 'ml-auto bg-[var(--surface-2)] text-[var(--text-primary)]'
+          : 'bg-transparent'
+      }`}
+    >
+      <div className="text-[0.72rem] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)] mb-1.5">
+        {message.role}
+      </div>
+      {message.isLoading ? (
+        <div className="flex items-center gap-2 text-[0.86rem] leading-7 text-[var(--text-muted)]">
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          {message.content}
+        </div>
+      ) : (
+        <div className="text-[0.86rem] leading-7 text-[var(--text-secondary)] whitespace-pre-line">{message.content}</div>
+      )}
+      {message.requiresApproval && (
+        <div className="mt-2"><Badge tone="attention">Approval required</Badge></div>
+      )}
+      {message.sources && message.sources.length > 0 && !message.isLoading && (
+        <SourceCitations sources={message.sources} />
+      )}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------------
+// Run page
+// ---------------------------------------------------------------------------
 
 export const RunPage = () => {
   const navigate = useNavigate();
@@ -45,6 +114,12 @@ export const RunPage = () => {
       </div>
     );
   }
+
+  const handleSend = () => {
+    if (!draftMessage.trim()) return;
+    appendRunMessage(assistant.id, draftMessage.trim());
+    setDraftMessage('');
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -86,22 +161,7 @@ export const RunPage = () => {
       <div className="flex-1 overflow-y-auto rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--surface-0)] p-5">
         <div className="space-y-3">
           {assistant.runtime.conversation.map((message) => (
-            <div
-              key={message.id}
-              className={`max-w-[72%] rounded-[var(--radius-lg)] px-4 py-3 ${
-                message.role === 'user'
-                  ? 'ml-auto bg-[var(--surface-2)] text-[var(--text-primary)]'
-                  : 'bg-transparent'
-              }`}
-            >
-              <div className="text-[0.72rem] font-medium uppercase tracking-[0.06em] text-[var(--text-muted)] mb-1.5">
-                {message.role}
-              </div>
-              <div className="text-[0.86rem] leading-7 text-[var(--text-secondary)]">{message.content}</div>
-              {message.requiresApproval && (
-                <div className="mt-2"><Badge tone="attention">Approval required</Badge></div>
-              )}
-            </div>
+            <MessageBubble key={message.id} message={message} />
           ))}
         </div>
       </div>
@@ -115,19 +175,14 @@ export const RunPage = () => {
           onChange={(e) => setDraftMessage(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && draftMessage.trim()) {
-              appendRunMessage(assistant.id, draftMessage.trim());
-              setDraftMessage('');
+              handleSend();
             }
           }}
         />
         <Button
           iconLeft={<Send className="h-3.5 w-3.5" />}
           variant="primary"
-          onClick={() => {
-            if (!draftMessage.trim()) return;
-            appendRunMessage(assistant.id, draftMessage.trim());
-            setDraftMessage('');
-          }}
+          onClick={handleSend}
         >
           Send
         </Button>
