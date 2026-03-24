@@ -35,7 +35,14 @@ import {
   validationTone,
 } from '@/lib/mvp';
 import { formatRelativeTime } from '@/lib/utils';
-import type { AssistantRecord, BuildStep, CapabilityLevel, WorkspaceSourceRecord } from '@/types/mvp';
+import type {
+  AssistantRecord,
+  BuildStep,
+  CapabilityLevel,
+  ProjectSourceParse,
+  ProjectSourceParserKind,
+  WorkspaceSourceRecord,
+} from '@/types/mvp';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -92,6 +99,87 @@ const done = (assistant: AssistantRecord, step: BuildStep) => {
   return Boolean(getActiveVersion(assistant) && !hasPendingDraftChanges(assistant));
 };
 
+const formatProjectSourceCategory = (category: string) =>
+  category === '3d' ? '3D' : category.charAt(0).toUpperCase() + category.slice(1);
+
+const formatProjectSourceParserKind = (parserKind: ProjectSourceParserKind) => {
+  switch (parserKind) {
+    case 'plain-text':
+      return 'Plain text';
+    case 'markdown':
+      return 'Markdown';
+    case 'json':
+      return 'JSON';
+    case 'csv':
+      return 'CSV';
+    default:
+      return 'None';
+  }
+};
+
+const getProjectSourceParseBadge = (
+  parse: ProjectSourceParse | null,
+): { label: string; tone: 'stable' | 'muted' | 'critical' } => {
+  if (!parse) {
+    return { label: 'Not parsed', tone: 'muted' };
+  }
+
+  if (parse.status === 'parsed') {
+    return { label: 'Parsed', tone: 'stable' };
+  }
+
+  if (parse.status === 'classified-only') {
+    return { label: 'Classified only', tone: 'muted' };
+  }
+
+  return { label: 'Parse failed', tone: 'critical' };
+};
+
+const buildWorkspaceAbsolutePath = (workspacePath: string, relativePath: string | null) => {
+  if (!workspacePath || !relativePath) {
+    return null;
+  }
+
+  const normalizedWorkspacePath = workspacePath.replace(/[\\/]+$/, '');
+  const normalizedRelativePath = relativePath.replace(/^[\\/]+/, '');
+  return `${normalizedWorkspacePath}/${normalizedRelativePath}`.replace(/\\/g, '/');
+};
+
+const getManifestVerificationBadge = (
+  manifestExists: boolean | null,
+): { label: string; tone: 'stable' | 'muted' | 'critical' } => {
+  if (manifestExists === true) {
+    return { label: 'Manifest present', tone: 'stable' };
+  }
+
+  if (manifestExists === false) {
+    return { label: 'Manifest missing', tone: 'critical' };
+  }
+
+  return { label: 'Manifest not verified', tone: 'muted' };
+};
+
+const formatBrowserSkillHealthStatus = (status: string | null) =>
+  status ? status.replace(/_/g, ' ') : 'unknown';
+
+const getBrowserSkillHealthBadge = (
+  status: string | null,
+): { label: string; tone: 'stable' | 'muted' | 'attention' | 'critical' } => {
+  if (status === 'healthy') {
+    return { label: 'healthy', tone: 'stable' };
+  }
+
+  if (status === 'flaky') {
+    return { label: 'flaky', tone: 'attention' };
+  }
+
+  if (status === 'degraded' || status === 'broken' || status === 'disabled') {
+    return { label: formatBrowserSkillHealthStatus(status), tone: 'critical' };
+  }
+
+  return { label: 'unknown', tone: 'muted' };
+};
+
 export const BuildPage = () => {
   const navigate = useNavigate();
   const openModal = useUIStore((state) => state.openModal);
@@ -102,12 +190,35 @@ export const BuildPage = () => {
   const setBuildStep = useForgeStore((state) => state.setBuildStep);
   const updateAssistantIdentity = useForgeStore((state) => state.updateAssistantIdentity);
   const importWorkspaceSources = useForgeStore((state) => state.importWorkspaceSources);
+  const registerUploadedProjectSources = useForgeStore((state) => state.registerUploadedProjectSources);
+  const parseUploadedProjectSources = useForgeStore((state) => state.parseUploadedProjectSources);
+  const promoteParsedProjectSourceToProjectExample = useForgeStore(
+    (state) => state.promoteParsedProjectSourceToProjectExample,
+  );
+  const addProjectExampleToDefaultDataset = useForgeStore((state) => state.addProjectExampleToDefaultDataset);
+  const prepareDefaultDatasetExport = useForgeStore((state) => state.prepareDefaultDatasetExport);
+  const createTrainingDraftFromDefaultDatasetExport = useForgeStore(
+    (state) => state.createTrainingDraftFromDefaultDatasetExport,
+  );
+  const verifyTrainingDraftManifest = useForgeStore((state) => state.verifyTrainingDraftManifest);
+  const createInstalledAssistantPackageFromAssistant = useForgeStore(
+    (state) => state.createInstalledAssistantPackageFromAssistant,
+  );
+  const verifyInstalledAssistantPackageManifest = useForgeStore(
+    (state) => state.verifyInstalledAssistantPackageManifest,
+  );
+  const runBrowserSkillHealthCheck = useForgeStore((state) => state.runBrowserSkillHealthCheck);
+  const setBrowserSkillAutoUseEnabled = useForgeStore((state) => state.setBrowserSkillAutoUseEnabled);
   const attachWorkspaceSource = useForgeStore((state) => state.attachWorkspaceSource);
   const detachWorkspaceSource = useForgeStore((state) => state.detachWorkspaceSource);
   const prepareWorkspaceSource = useForgeStore((state) => state.prepareWorkspaceSource);
   const setModelMode = useForgeStore((state) => state.setModelMode);
   const setCapabilityLevel = useForgeStore((state) => state.setCapabilityLevel);
+  const setOperatingMode = useForgeStore((state) => state.setOperatingMode);
   const runValidation = useForgeStore((state) => state.runValidation);
+  const generateBrowserSkillPatchProposal = useForgeStore((state) => state.generateBrowserSkillPatchProposal);
+  const acceptBrowserSkillPatch = useForgeStore((state) => state.acceptBrowserSkillPatch);
+  const rejectBrowserSkillPatch = useForgeStore((state) => state.rejectBrowserSkillPatch);
   const assistant = useSelectedAssistant();
 
   if (!assistant) {
@@ -134,6 +245,53 @@ export const BuildPage = () => {
   const prev = stepIndex > 0 ? buildSteps[stepIndex - 1] : null;
   const next = stepIndex < buildSteps.length - 1 ? buildSteps[stepIndex + 1] : null;
   const attachedSourceIds = new Set(draft.knowledge.map((s) => s.sourceId));
+  const uploadedProjectSources = assistant.projectData.sources ?? [];
+  const projectExamples = assistant.projectData.examples ?? [];
+  const defaultProjectDataset =
+    assistant.projectData.datasets.find((dataset) => dataset.kind === 'training-example-dataset') ?? null;
+  const defaultProjectDatasetExport =
+    defaultProjectDataset
+      ? assistant.projectData.datasetExports.find(
+          (datasetExport) =>
+            datasetExport.kind === 'training-prepared-dataset-export' &&
+            datasetExport.datasetId === defaultProjectDataset.id,
+        ) ?? null
+      : null;
+  const defaultProjectTrainingDraft =
+    defaultProjectDatasetExport
+      ? assistant.projectData.trainingDrafts.find(
+          (trainingDraft) =>
+            trainingDraft.kind === 'prepared-dataset-training-draft' &&
+            trainingDraft.sourceDatasetExportId === defaultProjectDatasetExport.id,
+        ) ?? null
+      : null;
+  const defaultInstalledAssistantPackage =
+    assistant.projectData.installedPackages.find(
+      (installedPackage) =>
+        installedPackage.kind === 'local-assistant-package' && installedPackage.assistantId === assistant.id,
+    ) ?? null;
+  const compiledBrowserSkills = assistant.projectData.browserSkills ?? [];
+  const browserSkillPatches = assistant.projectData.browserSkillPatches ?? [];
+  const canPrepareDefaultDataset = Boolean(defaultProjectDataset && defaultProjectDataset.itemCount > 0);
+  const defaultProjectTrainingDraftAbsoluteManifestPath = defaultProjectTrainingDraft
+    ? buildWorkspaceAbsolutePath(workspace.path, defaultProjectTrainingDraft.manifestPath)
+    : null;
+  const trainingDraftManifestBadge = defaultProjectTrainingDraft
+    ? getManifestVerificationBadge(defaultProjectTrainingDraft.manifestExists)
+    : null;
+  const installedAssistantPackageManifestBadge = defaultInstalledAssistantPackage
+    ? getManifestVerificationBadge(defaultInstalledAssistantPackage.manifestExists)
+    : null;
+  const defaultInstalledAssistantPackageAbsoluteManifestPath = defaultInstalledAssistantPackage
+    ? buildWorkspaceAbsolutePath(workspace.path, defaultInstalledAssistantPackage.manifestPath)
+    : null;
+  const installedAssistantPackageSummary = defaultInstalledAssistantPackage?.summary ?? {
+    uploadedSourceCount: assistant.projectData.sources.length,
+    projectExampleCount: assistant.projectData.examples.length,
+    datasetCount: assistant.projectData.datasets.length,
+    trainingDraftCount: assistant.projectData.trainingDrafts.length,
+    hasDefaultTrainingDraft: Boolean(defaultProjectTrainingDraft),
+  };
 
   const importSources = async (mode: 'files' | 'folder') => {
     try {
@@ -150,6 +308,123 @@ export const BuildPage = () => {
     }
   };
 
+  const uploadProjectSources = async () => {
+    try {
+      const imported = await workspaceEnvironment.importFiles(workspace);
+      const fileSources = imported.filter((source) => source.kind === 'file');
+      if (!fileSources.length) return;
+      importWorkspaceSources(fileSources);
+      await registerUploadedProjectSources(assistant.id, fileSources);
+      addToast({
+        title: 'Project sources uploaded',
+        message: `${fileSources.length} raw project source${fileSources.length > 1 ? 's' : ''} added.`,
+        tone: 'stable',
+      });
+    } catch {
+      addToast({ title: 'Upload failed', message: 'Could not upload project sources.', tone: 'critical' });
+    }
+  };
+
+  const parseProjectSources = async () => {
+    try {
+      await parseUploadedProjectSources(assistant.id);
+      addToast({
+        title: 'Source summaries refreshed',
+        message: 'Uploaded project sources were classified and summarized where supported.',
+        tone: 'stable',
+      });
+    } catch {
+      addToast({ title: 'Parsing failed', message: 'Could not refresh uploaded source summaries.', tone: 'critical' });
+    }
+  };
+
+  const prepareDataset = async () => {
+    try {
+      await prepareDefaultDatasetExport(assistant.id);
+      addToast({
+        title: 'Dataset prepared',
+        message: 'Curated dataset records were prepared for future training or generation use.',
+        tone: 'stable',
+      });
+    } catch {
+      addToast({ title: 'Preparation failed', message: 'Could not prepare the default dataset.', tone: 'critical' });
+    }
+  };
+
+  const createTrainingDraft = async () => {
+    try {
+      await createTrainingDraftFromDefaultDatasetExport(assistant.id);
+      addToast({
+        title: 'Training draft created',
+        message: 'A future training package manifest was created from the prepared dataset export.',
+        tone: 'stable',
+      });
+    } catch {
+      addToast({ title: 'Draft creation failed', message: 'Could not create the training draft.', tone: 'critical' });
+    }
+  };
+
+  const verifyTrainingDraft = async () => {
+    if (!defaultProjectTrainingDraft) {
+      return;
+    }
+
+    try {
+      await verifyTrainingDraftManifest(assistant.id, defaultProjectTrainingDraft.id);
+      addToast({
+        title: 'Manifest verified',
+        message: 'Training draft manifest presence was checked for the current workspace.',
+        tone: 'stable',
+      });
+    } catch {
+      addToast({
+        title: 'Verification failed',
+        message: 'Could not verify the training draft manifest.',
+        tone: 'critical',
+      });
+    }
+  };
+
+  const createInstalledPackage = async () => {
+    const hadInstalledPackage = Boolean(defaultInstalledAssistantPackage);
+
+    try {
+      await createInstalledAssistantPackageFromAssistant(assistant.id);
+      addToast({
+        title: hadInstalledPackage ? 'Installed package refreshed' : 'Installed package created',
+        message: 'A local installed assistant package was written into the current workspace.',
+        tone: 'stable',
+      });
+    } catch {
+      addToast({
+        title: 'Package creation failed',
+        message: 'Could not create the installed assistant package.',
+        tone: 'critical',
+      });
+    }
+  };
+
+  const verifyInstalledPackage = async () => {
+    if (!defaultInstalledAssistantPackage) {
+      return;
+    }
+
+    try {
+      await verifyInstalledAssistantPackageManifest(assistant.id, defaultInstalledAssistantPackage.id);
+      addToast({
+        title: 'Package manifest verified',
+        message: 'Installed package manifest presence was checked for the current workspace.',
+        tone: 'stable',
+      });
+    } catch {
+      addToast({
+        title: 'Verification failed',
+        message: 'Could not verify the installed package manifest.',
+        tone: 'critical',
+      });
+    }
+  };
+
   const validateDraft = () => {
     const readiness = runValidation(assistant.id);
     addToast({
@@ -157,6 +432,42 @@ export const BuildPage = () => {
       message: readiness === 'Ready' ? 'Ready for activation.' : 'Resolve remaining checks first.',
       tone: readiness === 'Ready' ? 'stable' : 'attention',
     });
+  };
+
+  const runSkillHealthCheck = async (skillId: string, skillName: string) => {
+    try {
+      const report = await runBrowserSkillHealthCheck(assistant.id, skillId, { checkMode: 'manual' });
+      addToast({
+        title: report ? 'Skill health updated' : 'Health check skipped',
+        message: report
+          ? `${skillName} is now ${formatBrowserSkillHealthStatus(report.status)}.`
+          : `Could not run a health check for ${skillName}.`,
+        tone: report?.status === 'healthy' ? 'stable' : report ? 'attention' : 'critical',
+      });
+    } catch {
+      addToast({
+        title: 'Health check failed',
+        message: `Could not run a health check for ${skillName}.`,
+        tone: 'critical',
+      });
+    }
+  };
+
+  const toggleSkillAutoUse = async (skillId: string, skillName: string, enabled: boolean) => {
+    try {
+      await setBrowserSkillAutoUseEnabled(assistant.id, skillId, enabled);
+      addToast({
+        title: enabled ? 'Compiled skill enabled' : 'Compiled skill disabled',
+        message: `${skillName} will ${enabled ? 'be eligible for auto-use again' : 'no longer auto-run until re-enabled'}.`,
+        tone: 'stable',
+      });
+    } catch {
+      addToast({
+        title: 'Update failed',
+        message: `Could not update auto-use for ${skillName}.`,
+        tone: 'critical',
+      });
+    }
   };
 
   const renderStepContent = () => {
@@ -209,6 +520,394 @@ export const BuildPage = () => {
           )}
 
           <div className="border-t border-[var(--border-subtle)] pt-5">
+            <div className="flex items-center justify-between mb-4">
+              <div>
+                <div className="text-[0.82rem] font-medium">Uploaded project sources</div>
+                <div className="mt-0.5 text-[0.76rem] text-[var(--text-muted)]">
+                  {uploadedProjectSources.length} raw source{uploadedProjectSources.length !== 1 ? 's' : ''} stored for future parsing, curation, training, or generation
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  iconLeft={<FilePlus2 className="h-3.5 w-3.5" />}
+                  onClick={() => void uploadProjectSources()}
+                >
+                  Upload files
+                </Button>
+                <Button size="sm" variant="ghost" disabled={!uploadedProjectSources.length} onClick={() => void parseProjectSources()}>
+                  Parse sources
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-1">
+              {uploadedProjectSources.length ? (
+                uploadedProjectSources.map((source) => {
+                  const parseBadge = getProjectSourceParseBadge(source.parse);
+                  const sourceProjectExample =
+                    projectExamples.find((example) => example.sourceId === source.id) ?? null;
+                  const sourceDatasetItem = sourceProjectExample
+                    ? defaultProjectDataset?.items.find((item) => item.sourceExampleId === sourceProjectExample.id) ?? null
+                    : null;
+                  const canPromoteSource = source.parse?.status === 'parsed' && !sourceProjectExample;
+                  const showPromotionHelp = source.parse?.status === 'classified-only' || source.parse?.status === 'failed';
+                  return (
+                    <div
+                      key={source.id}
+                      className="flex items-start justify-between gap-4 rounded-[var(--radius-md)] px-3 py-2.5 hover:bg-[rgba(255,255,255,0.02)]"
+                    >
+                      <div className="min-w-0 pr-4">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[0.84rem] font-medium truncate">{source.originalFilename}</span>
+                          <Badge tone="muted">{formatProjectSourceCategory(source.contentCategory)}</Badge>
+                          <Badge tone={parseBadge.tone}>{parseBadge.label}</Badge>
+                          {source.parse && source.parse.parserKind !== 'none' ? (
+                            <Badge tone="muted">{formatProjectSourceParserKind(source.parse.parserKind)}</Badge>
+                          ) : null}
+                        </div>
+                        <div className="mt-1 text-[0.72rem] text-[var(--text-muted)] truncate">
+                          Imported {formatRelativeTime(source.importedAt)} - {formatBytes(source.byteSize)} - {source.relativePath}
+                        </div>
+                        {source.parse ? (
+                          <div className="mt-1 text-[0.72rem] leading-relaxed text-[var(--text-muted)]">
+                            {source.parse.summary}
+                            {source.parse.textPreview ? ` Preview: ${source.parse.textPreview}` : ''}
+                          </div>
+                        ) : null}
+                        {showPromotionHelp ? (
+                          <div className="mt-1 text-[0.72rem] text-[var(--text-muted)]">
+                            Only parsed text-like sources can be saved as project examples.
+                          </div>
+                        ) : null}
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        {sourceProjectExample ? (
+                          <>
+                            <Badge tone="stable">Saved to project examples</Badge>
+                            {sourceDatasetItem ? (
+                              <Badge tone="stable">Added to dataset</Badge>
+                            ) : (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={() => addProjectExampleToDefaultDataset(assistant.id, sourceProjectExample.id)}
+                              >
+                                Add to dataset
+                              </Button>
+                            )}
+                          </>
+                        ) : canPromoteSource ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => promoteParsedProjectSourceToProjectExample(assistant.id, source.id)}
+                          >
+                            Save as project example
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  );
+                })
+              ) : (
+                <div className="flex flex-col items-center justify-center rounded-[var(--radius-md)] border border-dashed border-[var(--border-subtle)] py-10 text-center text-[var(--text-muted)]">
+                  <FilePlus2 className="mb-3 h-6 w-6 opacity-40" />
+                  <div className="text-[0.82rem] font-medium text-[var(--text-secondary)]">No uploaded project sources</div>
+                  <div className="mt-1 max-w-[320px] text-[0.76rem] leading-relaxed opacity-80">
+                    Upload raw files into the workspace for later parsing, curation, dataset building, training, or generation.
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="border-t border-[var(--border-subtle)] pt-5">
+            {(canPrepareDefaultDataset || defaultProjectDatasetExport || defaultProjectTrainingDraft) ? (
+              <div className="mb-5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[rgba(255,255,255,0.02)] px-4 py-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-[0.76rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                    Training draft
+                  </span>
+                  {defaultProjectDatasetExport ? <Badge tone="stable">Prepared dataset</Badge> : null}
+                  {defaultProjectTrainingDraft ? <Badge tone="stable">Training draft ready</Badge> : null}
+                  {defaultProjectTrainingDraft && trainingDraftManifestBadge ? (
+                    <Badge tone={trainingDraftManifestBadge.tone}>{trainingDraftManifestBadge.label}</Badge>
+                  ) : null}
+                </div>
+                <div className="mt-2 text-[0.72rem] text-[var(--text-muted)]">
+                  Training draft ready means draft metadata exists. Manifest presence is verified separately. This is package creation only, not training.
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-3 text-[0.72rem] text-[var(--text-muted)]">
+                  <span>Dataset items: {defaultProjectDataset?.itemCount ?? 0}</span>
+                  {defaultProjectDatasetExport ? (
+                    <>
+                      <span>Records: {defaultProjectDatasetExport.recordCount}</span>
+                      <span>
+                        Normalized text: {defaultProjectDatasetExport.textReadyRecordCount} of {defaultProjectDatasetExport.recordCount}
+                      </span>
+                    </>
+                  ) : null}
+                  {defaultProjectTrainingDraft ? (
+                    <>
+                      <span>Draft records: {defaultProjectTrainingDraft.recordCount}</span>
+                      <span>Text-ready: {defaultProjectTrainingDraft.textReadyRecordCount}</span>
+                      <span>Updated {formatRelativeTime(defaultProjectTrainingDraft.updatedAt)}</span>
+                      {defaultProjectTrainingDraft.manifestVerifiedAt ? (
+                        <span>Verified {formatRelativeTime(defaultProjectTrainingDraft.manifestVerifiedAt)}</span>
+                      ) : null}
+                    </>
+                  ) : null}
+                </div>
+                {defaultProjectTrainingDraft ? (
+                  <div className="mt-2 truncate text-[0.72rem] text-[var(--text-muted)]">
+                    Workspace root: {workspace.path}
+                  </div>
+                ) : null}
+                {defaultProjectDatasetExport ? (
+                  <div className="mt-1 truncate text-[0.72rem] text-[var(--text-muted)]">
+                    Export file: {defaultProjectDatasetExport.exportedPath}
+                  </div>
+                ) : null}
+                {defaultProjectTrainingDraft ? (
+                  <div className="mt-1 truncate text-[0.72rem] text-[var(--text-muted)]">
+                    Manifest: {defaultProjectTrainingDraft.manifestPath}
+                  </div>
+                ) : null}
+                {defaultProjectTrainingDraftAbsoluteManifestPath ? (
+                  <div className="mt-1 truncate text-[0.72rem] text-[var(--text-muted)]">
+                    Absolute manifest: {defaultProjectTrainingDraftAbsoluteManifestPath}
+                  </div>
+                ) : null}
+                {!defaultProjectDatasetExport && canPrepareDefaultDataset ? (
+                  <div className="mt-3">
+                    <Button size="sm" variant="ghost" onClick={() => void prepareDataset()}>
+                      Prepare dataset
+                    </Button>
+                  </div>
+                ) : null}
+                {defaultProjectDatasetExport && !defaultProjectTrainingDraft ? (
+                  <div className="mt-3">
+                    <Button size="sm" variant="ghost" onClick={() => void createTrainingDraft()}>
+                      Create training draft
+                    </Button>
+                  </div>
+                ) : null}
+                {defaultProjectTrainingDraft ? (
+                  <div className="mt-3">
+                    <Button size="sm" variant="ghost" onClick={() => void verifyTrainingDraft()}>
+                      Verify manifest
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <div className="mb-5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[rgba(255,255,255,0.02)] px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[0.76rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  Installed assistant package
+                </span>
+                {defaultInstalledAssistantPackage ? (
+                  <Badge tone="stable">Installed package ready</Badge>
+                ) : (
+                  <Badge tone="muted">Not created yet</Badge>
+                )}
+                {defaultInstalledAssistantPackage && installedAssistantPackageManifestBadge ? (
+                  <Badge tone={installedAssistantPackageManifestBadge.tone}>
+                    {installedAssistantPackageManifestBadge.label}
+                  </Badge>
+                ) : null}
+              </div>
+              <div className="mt-2 text-[0.72rem] text-[var(--text-muted)]">
+                Installed package ready means local package metadata exists. Manifest presence is verified separately. This is a local installed package artifact, not training or a provider export.
+              </div>
+              <div className="mt-2 flex flex-wrap items-center gap-3 text-[0.72rem] text-[var(--text-muted)]">
+                <span>Uploaded sources: {installedAssistantPackageSummary.uploadedSourceCount}</span>
+                <span>Project examples: {installedAssistantPackageSummary.projectExampleCount}</span>
+                <span>Datasets: {installedAssistantPackageSummary.datasetCount}</span>
+                <span>Training drafts: {installedAssistantPackageSummary.trainingDraftCount}</span>
+                <span>Default training draft: {installedAssistantPackageSummary.hasDefaultTrainingDraft ? 'Linked' : 'None'}</span>
+                {defaultInstalledAssistantPackage ? (
+                  <>
+                    <span>Updated {formatRelativeTime(defaultInstalledAssistantPackage.updatedAt)}</span>
+                    {defaultInstalledAssistantPackage.manifestVerifiedAt ? (
+                      <span>Verified {formatRelativeTime(defaultInstalledAssistantPackage.manifestVerifiedAt)}</span>
+                    ) : null}
+                  </>
+                ) : null}
+              </div>
+              <div className="mt-2 truncate text-[0.72rem] text-[var(--text-muted)]">
+                Workspace root: {workspace.path}
+              </div>
+              {defaultInstalledAssistantPackage ? (
+                <div className="mt-1 truncate text-[0.72rem] text-[var(--text-muted)]">
+                  Package path: {defaultInstalledAssistantPackage.packagePath}
+                </div>
+              ) : null}
+              {defaultInstalledAssistantPackage ? (
+                <div className="mt-1 truncate text-[0.72rem] text-[var(--text-muted)]">
+                  Manifest: {defaultInstalledAssistantPackage.manifestPath}
+                </div>
+              ) : null}
+              {defaultInstalledAssistantPackageAbsoluteManifestPath ? (
+                <div className="mt-1 truncate text-[0.72rem] text-[var(--text-muted)]">
+                  Absolute manifest: {defaultInstalledAssistantPackageAbsoluteManifestPath}
+                </div>
+              ) : null}
+              {defaultInstalledAssistantPackage ? (
+                <div className="mt-1 truncate text-[0.72rem] text-[var(--text-muted)]">
+                  Snapshot: {defaultInstalledAssistantPackage.snapshotPath}
+                </div>
+              ) : null}
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="ghost" onClick={() => void createInstalledPackage()}>
+                  Create installed package
+                </Button>
+                {defaultInstalledAssistantPackage ? (
+                  <Button size="sm" variant="ghost" onClick={() => void verifyInstalledPackage()}>
+                    Verify package manifest
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+
+            <div className="mb-5 rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[rgba(255,255,255,0.02)] px-4 py-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[0.76rem] font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                  Compiled browser skills
+                </span>
+                {compiledBrowserSkills.length ? (
+                  <Badge tone="stable">{compiledBrowserSkills.length} ready artifact{compiledBrowserSkills.length === 1 ? '' : 's'}</Badge>
+                ) : (
+                  <Badge tone="muted">None compiled yet</Badge>
+                )}
+              </div>
+              <div className="mt-2 text-[0.72rem] text-[var(--text-muted)]">
+                Explicitly promoted, verifier-backed browser runs become assistant-scoped skill artifacts under the current workspace.
+              </div>
+              <div className="mt-3 space-y-2">
+                {compiledBrowserSkills.length ? (
+                  compiledBrowserSkills.map((skill) => (
+                    <div
+                      key={skill.id}
+                      className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--surface-0)] px-3 py-2 text-[0.72rem]"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-medium text-[var(--text-primary)]">{skill.name}</span>
+                        <Badge tone={skill.status === 'ready' ? 'stable' : skill.status === 'failed_validation' ? 'critical' : 'muted'}>
+                          {skill.status.replace(/_/g, ' ')}
+                        </Badge>
+                        <Badge tone="muted">{skill.skillKind.replace(/_/g, ' ')}</Badge>
+                        {skill.familyKind && (
+                          <Badge tone="muted">{skill.familyKind.replace(/_/g, ' ')}</Badge>
+                        )}
+                        <Badge tone={getBrowserSkillHealthBadge(skill.health?.effectiveStatus ?? null).tone}>
+                          {getBrowserSkillHealthBadge(skill.health?.effectiveStatus ?? null).label}
+                        </Badge>
+                      </div>
+                      <div className="mt-1 text-[var(--text-muted)]">{skill.description}</div>
+                      <div className="mt-2 flex flex-wrap items-center gap-3 text-[var(--text-muted)]">
+                        <span>Source run: {skill.sourceRunIds[0] ?? 'unknown'}</span>
+                        <span>Domain: {(skill.supportedDomains[0] ?? 'any').toString()}</span>
+                        <span>Effects: {skill.effectSummary.join(', ') || 'ReadOnly'}</span>
+                        {skill.health?.lastCheckedAt ? (
+                          <span>Last checked {formatRelativeTime(skill.health.lastCheckedAt)}</span>
+                        ) : (
+                          <span>Last checked never</span>
+                        )}
+                        <span>
+                          Pass rate:{' '}
+                          {skill.health?.trialCount
+                            ? `${skill.health.passCount}/${skill.health.trialCount} (${Math.round((skill.health.passRate ?? 0) * 100)}%)`
+                            : 'not checked'}
+                        </span>
+                        {skill.health?.dominantFailureCategory ? (
+                          <span>Dominant failure: {skill.health.dominantFailureCategory.replace(/_/g, ' ')}</span>
+                        ) : null}
+                      </div>
+                      <div className="mt-1 text-[var(--text-muted)]">
+                        Parameters:{' '}
+                        {skill.parameterSchema.length
+                          ? skill.parameterSchema.map((parameter) => parameter.name).join(', ')
+                          : 'None'}
+                      </div>
+                      <div className="mt-1 text-[var(--text-muted)]">
+                        Contract: {skill.contract.requiredPreconditions.length} preconditions,{' '}
+                        {skill.contract.expectedPostconditions.length} postconditions,{' '}
+                        {skill.contract.approvalRequirements.length} approval requirement
+                        {skill.contract.approvalRequirements.length === 1 ? '' : 's'}
+                      </div>
+                      <div className="mt-1 text-[var(--text-muted)]">
+                        Manifest: {skill.artifactPaths.manifestPath}
+                      </div>
+                      <div className="mt-1 text-[var(--text-muted)]">
+                        Template: {skill.artifactPaths.templatePath}
+                      </div>
+                      <div className="mt-1 text-[var(--text-muted)]">
+                        Contract file: {skill.artifactPaths.contractPath}
+                      </div>
+                      {skill.health?.latestHealthReportPath ? (
+                        <div className="mt-1 text-[var(--text-muted)]">
+                          Latest health report: {skill.health.latestHealthReportPath}
+                        </div>
+                      ) : null}
+                      {skill.health?.healthReasonSummary ? (
+                        <div className="mt-1 text-[var(--text-muted)]">{skill.health.healthReasonSummary}</div>
+                      ) : null}
+                      {(() => {
+                        const skillPatches = browserSkillPatches.filter((p) => p.skillId === skill.id && p.status === 'ready_for_review');
+                        if (skillPatches.length === 0) return null;
+                        return (
+                          <div className="mt-4 space-y-2 border-t border-[var(--border-subtle)] pt-3">
+                            <div className="text-[0.76rem] font-medium text-[var(--text-primary)]">Pending drift repair proposals</div>
+                            {skillPatches.map((patch) => (
+                              <div key={patch.id} className="rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[rgba(255,255,255,0.02)] p-3">
+                                <div className="text-[0.72rem] text-[var(--text-secondary)] mb-2">Proposal generated to repair drifted selectors or anchors.</div>
+                                <div className="space-y-1">
+                                  {patch.proposedChanges.map((change, i) => (
+                                    <div key={i} className="text-[0.7rem] font-mono text-[var(--text-muted)] truncate">
+                                      <span className="text-[var(--text-primary)]">{change.kind}</span>: {change.path} &rarr; {change.afterValue}
+                                    </div>
+                                  ))}
+                                </div>
+                                <div className="mt-3 flex gap-2">
+                                   <Button size="sm" variant="secondary" onClick={() => void acceptBrowserSkillPatch(assistant.id, skill.id, patch.id)}>Accept patch</Button>
+                                   <Button size="sm" variant="ghost" onClick={() => void rejectBrowserSkillPatch(assistant.id, skill.id, patch.id)}>Reject</Button>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        );
+                      })()}
+                      <div className="mt-3 flex flex-wrap gap-2">
+                        <Button size="sm" variant="ghost" onClick={() => void runSkillHealthCheck(skill.id, skill.name)}>
+                          Run health check
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() =>
+                            void toggleSkillAutoUse(
+                              skill.id,
+                              skill.name,
+                              !(skill.health?.autoUseEnabled ?? true),
+                            )
+                          }
+                        >
+                          {skill.health?.autoUseEnabled === false ? 'Re-enable auto-use' : 'Disable auto-use'}
+                        </Button>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <div className="rounded-[var(--radius-sm)] border border-dashed border-[var(--border-subtle)] px-3 py-4 text-center text-[var(--text-muted)]">
+                    Compile a successful verified browser run from Run to create the first reusable browser skill artifact.
+                  </div>
+                )}
+              </div>
+            </div>
+
             <div className="flex items-center justify-between mb-4">
               <div className="text-[0.82rem] font-medium">Workspace library</div>
               <div className="flex gap-2">
@@ -328,6 +1027,21 @@ export const BuildPage = () => {
     if (assistant.draft.buildStep === 'capabilities') {
       return (
         <div className="space-y-8">
+          <div className="rounded-[var(--radius-md)] border border-[var(--border-subtle)] bg-[var(--surface-0)] px-4 py-4 mb-2">
+            <div className="mb-4">
+              <div className="text-[0.88rem] font-semibold">Operating mode</div>
+              <div className="mt-0.5 max-w-sm text-[0.78rem] leading-relaxed text-[var(--text-muted)]">Control how ForgeLLM executes actions underneath your allowed capability boundaries.</div>
+            </div>
+            <SegmentedControl
+              options={[
+                { label: 'Guarded (Ask first)', value: 'guarded' },
+                { label: 'Full-control', value: 'full-control' },
+              ]}
+              value={draft.operatingMode ?? 'guarded'}
+              onChange={(value) => setOperatingMode(assistant.id, value as 'guarded' | 'full-control')}
+            />
+          </div>
+
           {capabilityCategories.map((category) => (
             <div key={category.id}>
               <div className="mb-3">

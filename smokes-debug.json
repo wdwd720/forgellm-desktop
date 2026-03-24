@@ -1,0 +1,246 @@
+{
+  "clean": {
+    "id": "shopping-intent-ij5hc9qi",
+    "schemaVersion": "v1",
+    "sourcePrompt": "buy a toothpaste off amazon",
+    "normalizedGoal": "Find products matching \"toothpaste\"",
+    "domainTarget": "amazon.com",
+    "itemQuery": "toothpaste",
+    "itemCategoryHint": "toothpaste",
+    "hardConstraints": [
+      {
+        "kind": "domain",
+        "value": "amazon.com",
+        "operator": "equals",
+        "sourceText": "on amazon",
+        "importance": "hard",
+        "normalizedValue": "amazon.com"
+      },
+      {
+        "kind": "model_compatibility",
+        "value": "buy a toothpaste off amazon",
+        "operator": "contains",
+        "sourceText": "buy a toothpaste off amazon",
+        "importance": "hard",
+        "normalizedValue": "buy a toothpaste off amazon"
+      }
+    ],
+    "softConstraints": [],
+    "compatibilityRequirements": [
+      "Must be compatible with or matched exactly to: buy a toothpaste off amazon"
+    ],
+    "missingCriticalInputs": [],
+    "compareMode": "unknown",
+    "intendedSideEffect": "buy",
+    "stopBoundary": "unknown",
+    "confidenceNotes": [],
+    "ambiguityFlags": [],
+    "compiledSearchQueries": [
+      "toothpaste buy a toothpaste off amazon",
+      "toothpaste"
+    ],
+    "clarificationNeeded": false,
+    "clarificationReason": null
+  },
+  "ambiguous": {
+    "id": "shopping-intent-n0mvbbb9",
+    "schemaVersion": "v1",
+    "sourcePrompt": "buy a bike off amazon",
+    "normalizedGoal": "Find products matching \"bike\"",
+    "domainTarget": "amazon.com",
+    "itemQuery": "bike",
+    "itemCategoryHint": "bicycles",
+    "hardConstraints": [
+      {
+        "kind": "domain",
+        "value": "amazon.com",
+        "operator": "equals",
+        "sourceText": "on amazon",
+        "importance": "hard",
+        "normalizedValue": "amazon.com"
+      },
+      {
+        "kind": "model_compatibility",
+        "value": "buy a bike off amazon",
+        "operator": "contains",
+        "sourceText": "buy a bike off amazon",
+        "importance": "hard",
+        "normalizedValue": "buy a bike off amazon"
+      }
+    ],
+    "softConstraints": [],
+    "compatibilityRequirements": [
+      "Must be compatible with or matched exactly to: buy a bike off amazon"
+    ],
+    "missingCriticalInputs": [],
+    "compareMode": "unknown",
+    "intendedSideEffect": "buy",
+    "stopBoundary": "unknown",
+    "confidenceNotes": [],
+    "ambiguityFlags": [],
+    "compiledSearchQueries": [
+      "bike buy a bike off amazon",
+      "bike"
+    ],
+    "clarificationNeeded": false,
+    "clarificationReason": null
+  },
+  "compatibility": {
+    "id": "shopping-intent-2tf5v6st",
+    "schemaVersion": "v1",
+    "sourcePrompt": "buy brakes for my ebike",
+    "normalizedGoal": "Find products matching \"brakes for my ebike\"",
+    "domainTarget": null,
+    "itemQuery": "brakes for my ebike",
+    "itemCategoryHint": null,
+    "hardConstraints": [
+      {
+        "kind": "model_compatibility",
+        "value": "buy brakes for my ebike",
+        "operator": "contains",
+        "sourceText": "buy brakes for my ebike",
+        "importance": "hard",
+        "normalizedValue": "buy brakes for my ebike"
+      }
+    ],
+    "softConstraints": [],
+    "compatibilityRequirements": [
+      "Must be compatible with or matched exactly to: buy brakes for my ebike"
+    ],
+    "missingCriticalInputs": [],
+    "compareMode": "unknown",
+    "intendedSideEffect": "buy",
+    "stopBoundary": "unknown",
+    "confidenceNotes": [],
+    "ambiguityFlags": [],
+    "compiledSearchQueries": [
+      "brakes for my ebike buy brakes for my ebike",
+      "brakes for my ebike"
+    ],
+    "clarificationNeeded": false,
+    "clarificationReason": null
+  },
+  "constrained": {
+    "id": "shopping-intent-5d6qj68h",
+    "schemaVersion": "v1",
+    "sourcePrompt": "open amazon, find me Tektro E10.11 brake pads under 40 dollars, and stop before checkout",
+    "normalizedGoal": "Find products matching \"amazon Tektro E10 11 brake pads dollars\"",
+    "domainTarget": "amazon.com",
+    "itemQuery": "amazon Tektro E10 11 brake pads dollars",
+    "itemCategoryHint": null,
+    "hardConstraints": [
+      {
+        "kind": "max_price",
+        "value": "under $40",
+        "operator": "less_than",
+        "sourceText": "under 40",
+        "importance": "hard",
+        "normalizedValue": 40
+      },
+      {
+        "kind": "domain",
+        "value": "amazon.com",
+        "operator": "equals",
+        "sourceText": "on amazon",
+        "importance": "hard",
+        "normalizedValue": "amazon.com"
+      },
+      {
+        "kind": "model_compatibility",
+        "value": "open amazon",
+        "operator": "contains",
+        "sourceText": "open amazon",
+        "importance": "hard",
+        "normalizedValue": "open amazon"
+      }
+    ],
+    "softConstraints": [],
+    "compatibilityRequirements": [
+      "Must be compatible with or matched exactly to: open amazon"
+    ],
+    "missingCriticalInputs": [],
+    "compareMode": "unknown",
+    "intendedSideEffect": "checkout_prep",
+    "stopBoundary": "before_checkout",
+    "confidenceNotes": [],
+    "ambiguityFlags": [],
+    "compiledSearchQueries": [
+      "amazon Tektro E10 11 brake pads dollars open amazon",
+      "amazon Tektro E10 11 brake pads dollars"
+    ],
+    "clarificationNeeded": false,
+    "clarificationReason": null
+  },
+  "debugScorer": {
+    "intent": {
+      "id": "shopping-intent-j32lmwav",
+      "schemaVersion": "v1",
+      "sourcePrompt": "open amazon, find me Tektro E10.11 brake pads under 40 dollars, compare a few options, and buy it",
+      "normalizedGoal": "Find products matching \"amazon Tektro E10 11 brake pads dollars and it\"",
+      "domainTarget": "amazon.com",
+      "itemQuery": "amazon Tektro E10 11 brake pads dollars and it",
+      "itemCategoryHint": null,
+      "hardConstraints": [
+        {
+          "kind": "max_price",
+          "value": "under $40",
+          "operator": "less_than",
+          "sourceText": "under 40",
+          "importance": "hard",
+          "normalizedValue": 40
+        },
+        {
+          "kind": "domain",
+          "value": "amazon.com",
+          "operator": "equals",
+          "sourceText": "on amazon",
+          "importance": "hard",
+          "normalizedValue": "amazon.com"
+        },
+        {
+          "kind": "model_compatibility",
+          "value": "open amazon",
+          "operator": "contains",
+          "sourceText": "open amazon",
+          "importance": "hard",
+          "normalizedValue": "open amazon"
+        }
+      ],
+      "softConstraints": [],
+      "compatibilityRequirements": [
+        "Must be compatible with or matched exactly to: open amazon"
+      ],
+      "missingCriticalInputs": [],
+      "compareMode": "compare_few",
+      "intendedSideEffect": "buy",
+      "stopBoundary": "unknown",
+      "confidenceNotes": [],
+      "ambiguityFlags": [],
+      "compiledSearchQueries": [
+        "amazon Tektro E10 11 brake pads dollars and it open amazon",
+        "amazon Tektro E10 11 brake pads dollars and it"
+      ],
+      "clarificationNeeded": false,
+      "clarificationReason": null
+    },
+    "ranked": {
+      "bestCandidate": null,
+      "scores": [
+        {
+          "titleMatchScore": 57.14285714285714,
+          "categoryMatchScore": 0,
+          "compatibilityScore": 0,
+          "priceConstraintScore": 20,
+          "hardConstraintViolations": [
+            "Missing required model: open amazon"
+          ],
+          "softConstraintViolations": [],
+          "confidenceNotes": [],
+          "rejectionReason": "Missing required model: open amazon",
+          "finalScore": -922.8571428571429,
+          "selected": false
+        }
+      ]
+    }
+  }
+}

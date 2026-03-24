@@ -153,6 +153,7 @@ const normalizeConfiguration = (configuration: AssistantConfiguration) => ({
   summary: configuration.summary,
   modelMode: configuration.modelMode,
   advancedMode: configuration.advancedMode,
+  operatingMode: configuration.operatingMode ?? 'guarded',
   knowledge: normalizeKnowledge(configuration),
   capabilities: normalizeCapabilities(configuration),
 });
@@ -203,6 +204,10 @@ export const getDraftChangeSummary = (assistant: AssistantRecord) => {
 
   if (JSON.stringify(normalizeCapabilities(live)) !== JSON.stringify(normalizeCapabilities(draft))) {
     sections.push('Capabilities');
+  }
+
+  if ((live.operatingMode ?? 'guarded') !== (draft.operatingMode ?? 'guarded')) {
+    sections.push('Operating mode');
   }
 
   return {

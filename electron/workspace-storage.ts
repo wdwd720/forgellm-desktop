@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 
 import { dialog } from 'electron';
 
-import type { WorkspaceConfig, WorkspaceSnapshot, WorkspaceSourceRecord } from '@/types/mvp';
+import type { WorkspaceConfig, WorkspaceSnapshot, WorkspaceSourceRecord, WorkspaceSourceTextReadResult } from '@/types/mvp';
 
 const FORGE_DIR = '.forge';
 const SOURCES_DIR = 'sources';
@@ -148,6 +148,26 @@ const createCopiedFileSource = async (
   };
 };
 
+const findExistingCopiedFileSource = async (
+  sourcePath: string,
+  existingSources: WorkspaceSourceRecord[],
+): Promise<WorkspaceSourceRecord | null> => {
+  const resolvedSourcePath = path.resolve(sourcePath);
+  const sourceStats = await stat(resolvedSourcePath);
+  const modifiedAt = new Date(sourceStats.mtimeMs).toISOString();
+
+  return (
+    existingSources.find(
+      (source) =>
+        source.kind === 'file' &&
+        source.importMode === 'Copied' &&
+        path.resolve(source.originalPath) === resolvedSourcePath &&
+        source.sizeBytes === sourceStats.size &&
+        source.modifiedAt === modifiedAt,
+    ) ?? null
+  );
+};
+
 const createCopiedFolderSource = async (
   sourcePath: string,
   sourcesRoot: string,
@@ -246,8 +266,23 @@ export const importWorkspaceFiles = async (workspace: WorkspaceConfig) => {
   }
 
   const paths = await ensureWorkspaceStructure(workspace.path);
+  const existingSources = (await readJson<WorkspaceSourceRecord[]>(paths.sources)) ?? [];
+  const importedSources: WorkspaceSourceRecord[] = [];
+  const knownSources = [...existingSources];
 
-  return Promise.all(result.filePaths.map((filePath) => createCopiedFileSource(filePath, paths.sourcesRoot)));
+  for (const filePath of result.filePaths) {
+    const existingSource = await findExistingCopiedFileSource(filePath, knownSources);
+    if (existingSource) {
+      importedSources.push(existingSource);
+      continue;
+    }
+
+    const createdSource = await createCopiedFileSource(filePath, paths.sourcesRoot);
+    importedSources.push(createdSource);
+    knownSources.push(createdSource);
+  }
+
+  return importedSources;
 };
 
 export const importWorkspaceFolder = async (workspace: WorkspaceConfig) => {
@@ -263,4 +298,25 @@ export const importWorkspaceFolder = async (workspace: WorkspaceConfig) => {
   const paths = await ensureWorkspaceStructure(workspace.path);
   const source = await createCopiedFolderSource(result.filePaths[0], paths.sourcesRoot);
   return [source];
+};
+
+const isTextReadableSource = (source: WorkspaceSourceRecord) => {
+  if (source.kind !== 'file') {
+    return false;
+  }
+
+  const extension = path.extname(source.displayName).toLowerCase();
+  return ['.txt', '.md', '.json', '.csv'].includes(extension);
+};
+
+export const readWorkspaceSourceText = async (
+  _workspace: WorkspaceConfig,
+  source: WorkspaceSourceRecord,
+): Promise<WorkspaceSourceTextReadResult | null> => {
+  if (!isTextReadableSource(source)) {
+    return null;
+  }
+
+  const content = await readFile(source.storedPath, 'utf8');
+  return { content };
 };

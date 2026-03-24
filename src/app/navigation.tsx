@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import { Bot, Hammer, House, Play, ScrollText, Settings2 } from 'lucide-react';
+import { Bot, Globe, Hammer, House, Play, ScrollText, Settings2 } from 'lucide-react';
 
 export interface NavigationItem {
   label: string;
@@ -47,6 +47,7 @@ export const navigationGroups: NavigationGroup[] = [
         icon: ScrollText,
         summary: 'Review build, validation, activation, and runtime history.',
       },
+
     ],
   },
   {
@@ -57,6 +58,12 @@ export const navigationGroups: NavigationGroup[] = [
         path: '/settings',
         icon: Settings2,
         summary: 'Workspace, appearance, privacy, and runtime preferences.',
+      },
+      {
+        label: 'Browser',
+        path: '/browser',
+        icon: Globe,
+        summary: 'Embedded browser for manual web browsing.',
       },
     ],
   },
@@ -75,6 +82,7 @@ export const routeMeta = Object.fromEntries(
 );
 
 const legacyRouteMap: Record<string, string> = {
+  '/browser': '/home',
   '/overview': '/home',
   '/projects': '/assistants',
   '/datasets': '/build',

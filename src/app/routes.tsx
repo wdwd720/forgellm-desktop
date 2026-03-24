@@ -40,6 +40,7 @@ export const AppRoutes = () => (
       <Route path="/run" element={<RunPage />} />
       <Route path="/activity" element={<ActivityPage />} />
       <Route path="/settings" element={<SettingsPage />} />
+      <Route path="/browser" element={<Navigate replace to="/home" />} />
       <Route path="/overview" element={<Navigate replace to="/home" />} />
       <Route path="/projects" element={<Navigate replace to="/assistants" />} />
       <Route path="/datasets" element={<Navigate replace to="/build" />} />

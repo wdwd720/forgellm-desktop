@@ -18,6 +18,13 @@ export default defineConfig(({ command }) => {
             electron({
               main: {
                 entry: 'electron/main.ts',
+                vite: {
+                  build: {
+                    rollupOptions: {
+                      external: ['playwright-core'],
+                    },
+                  },
+                },
               },
               preload: {
                 input: 'electron/preload.ts',

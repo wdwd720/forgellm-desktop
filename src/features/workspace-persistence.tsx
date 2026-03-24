@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { workspaceEnvironment } from '@/app/environment/workspace';
 import { useForgeStore } from '@/app/store/forge-store';
@@ -16,6 +16,7 @@ export const WorkspacePersistence = () => {
   const settings = useForgeStore((state) => state.settings);
   const hydrateWorkspaceSnapshot = useForgeStore((state) => state.hydrateWorkspaceSnapshot);
   const recordActivity = useForgeStore((state) => state.recordActivity);
+  const [hasPersistedStoreHydrated, setHasPersistedStoreHydrated] = useState(() => useForgeStore.persist.hasHydrated());
 
   const workspaceKey = `${workspace.id}::${workspace.path}`;
   const snapshot = useMemo<WorkspaceSnapshot>(
@@ -40,7 +41,28 @@ export const WorkspacePersistence = () => {
   const lastPersistedDescriptorRef = useRef<{ key: string; name: string; path: string; sourceCount: number } | null>(null);
 
   useEffect(() => {
-    if (!hasCompletedOnboarding || loadedKeyRef.current === workspaceKey || hydratingRef.current) {
+    setHasPersistedStoreHydrated(useForgeStore.persist.hasHydrated());
+
+    const unsubscribeHydrate = useForgeStore.persist.onHydrate(() => {
+      setHasPersistedStoreHydrated(false);
+    });
+    const unsubscribeFinish = useForgeStore.persist.onFinishHydration(() => {
+      setHasPersistedStoreHydrated(true);
+    });
+
+    return () => {
+      unsubscribeHydrate();
+      unsubscribeFinish();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (
+      !hasCompletedOnboarding ||
+      !hasPersistedStoreHydrated ||
+      loadedKeyRef.current === workspaceKey ||
+      hydratingRef.current
+    ) {
       return;
     }
 
@@ -86,10 +108,15 @@ export const WorkspacePersistence = () => {
     return () => {
       cancelled = true;
     };
-  }, [hasCompletedOnboarding, hydrateWorkspaceSnapshot, recordActivity, workspace, workspaceKey]);
+  }, [hasCompletedOnboarding, hasPersistedStoreHydrated, hydrateWorkspaceSnapshot, recordActivity, workspace, workspaceKey]);
 
   useEffect(() => {
-    if (!hasCompletedOnboarding || hydratingRef.current || loadedKeyRef.current !== workspaceKey) {
+    if (
+      !hasCompletedOnboarding ||
+      !hasPersistedStoreHydrated ||
+      hydratingRef.current ||
+      loadedKeyRef.current !== workspaceKey
+    ) {
       return;
     }
 
@@ -133,7 +160,7 @@ export const WorkspacePersistence = () => {
     return () => {
       window.clearTimeout(handle);
     };
-  }, [hasCompletedOnboarding, recordActivity, snapshot, workspace, workspaceKey]);
+  }, [hasCompletedOnboarding, hasPersistedStoreHydrated, recordActivity, snapshot, workspace, workspaceKey]);
 
   return null;
 };

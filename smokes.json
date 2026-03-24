@@ -1,0 +1,15 @@
+{
+  "google": [
+    "search-query"
+  ],
+  "youtube": [
+    "navigate",
+    "search-query",
+    "extract-results",
+    "rank-results",
+    "select-result",
+    "open-result",
+    "verify-result",
+    "capture-structured-output"
+  ]
+}
